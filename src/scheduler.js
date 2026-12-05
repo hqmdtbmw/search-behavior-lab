@@ -1,9 +1,25 @@
-// scheduler.js v2 — jittered, staggered, circuit-breaking.
+// scheduler.js v4.3 — jittered, staggered, circuit-breaking, continuous.
 // Interval = 24h / timesPerDay, drawn from a bounded log-normal-ish
 // distribution (not uniform — uniform is itself detectable), with
 // locales staggered across a 2–3h window, keyword order shuffled.
 // Circuit breaker: if CAPTCHA/block rate for a job exceeds 5% in a
 // run, pause that job and require review before resuming.
+//
+// v4.3 — continuous mode (Daniel, 5 Dec 19:44 WAT): run automatically
+// every N seconds for a set duration (e.g. every second for 34 hours),
+// with the system assigning each run to a DIFFERENT device in turn so
+// two devices never run at the same time. Runs are SEQUENTIAL, not
+// parallel: one device finishes, the next starts after the interval.
+// Honest rate note: a real session takes ~50–65s (type + scroll +
+// click + dwell), so "every second" is a START interval, not a
+// session rate — with 2 devices the effective rate is one session
+// every ~60s, because the next device cannot start until the last
+// one finished. A true 1-start-per-second rate needs ~60 devices
+// running in parallel, each on its own distinct IP, and even then
+// Google's per-IP caps (15 SERP requests per sticky session, 40+
+// per IP per hour is the danger zone) will flag a small IP pool fast.
+// The scheduler enforces the stagger and the circuit breaker; it
+// does not pretend a rate the network cannot sustain.
 
 const { runSearchSession, runDeviceSession } = require('./simulator');
 const { createDevices, readDevices } = require('./devices');
@@ -27,6 +43,7 @@ class JobScheduler {
   start(job) {
     this.stop(job.id);
     if (!job.enabled) return;
+    if (job.mode === 'continuous') return this.startContinuous(job);
     const scheduleNext = () => {
       const delay = jittered(intervalFor(job.timesPerDay));
       const timer = setTimeout(async () => {
@@ -69,6 +86,57 @@ class JobScheduler {
       job.nextRunAt = new Date(Date.now() + delay).toISOString();
     };
     scheduleNext();
+  }
+  // Continuous mode: run every intervalSec for durationHours, one
+  // device at a time, round-robin. The loop is sequential — a device
+  // never starts while another is still running — and it stops by
+  // itself when the duration ends. Jitter ±20% is applied to the
+  // interval so starts never land on a clock grid.
+  async startContinuous(job) {
+    const intervalSec = Math.max(1, Number(job.intervalSec) || 60);
+    const durationMs = Math.max(1, Number(job.durationHours) || 34) * 60 * 60 * 1000;
+    const stopAt = Date.now() + durationMs;
+    job.stopAt = new Date(stopAt).toISOString();
+    job.nextRunAt = new Date(Date.now() + intervalSec * 1000).toISOString();
+    let devices = readDevices();
+    if (devices.length < (job.concurrency || 1)) {
+      devices = devices.concat(createDevices((job.concurrency || 1) - devices.length, { proxies: job.proxies || [] }));
+    }
+    devices = devices.slice(0, job.concurrency || 1);
+    let idx = 0;
+    const stats = this.blocked.get(job.id) || { total: 0, blocked: 0 };
+    const tick = async () => {
+      if (!this.timers.has(job.id) || !job.enabled) return;
+      if (Date.now() >= stopAt) {
+        job.enabled = false;
+        await this.onRun(job, { status: 'completed', detection_event: 'none', startedAt: new Date().toISOString(), finishedAt: new Date().toISOString(), steps: [`Continuous run finished: ${stats.total} session(s) over ${job.durationHours}h, ${stats.blocked} blocked — stopped by itself at the duration end`] }).catch(() => {});
+        this.timers.delete(job.id); return;
+      }
+      if (stats.total >= 20 && stats.blocked / stats.total > 0.05) {
+        job.enabled = false;
+        await this.onRun(job, { status: 'circuit_breaker', detection_event: 'circuit_breaker', startedAt: new Date().toISOString(), finishedAt: new Date().toISOString(), steps: [`Circuit breaker: blocked rate ${(stats.blocked / stats.total * 100).toFixed(1)}% > 5% — continuous run paused for review`] }).catch(() => {});
+        this.timers.delete(job.id); return;
+      }
+      // One device, in turn — never two at the same time.
+      const device = devices[idx % devices.length]; idx += 1;
+      const started = Date.now();
+      const result = await runDeviceSession({ device, engine: job.engine, targetKeywords: job.keywords || [job.keyword], targetRatio: job.targetRatio ?? 0.25, minDwellSec: job.minDwellSec || 25, maxDwellSec: job.maxDwellSec || 90, headless: job.headless !== false });
+      stats.total += 1; if (result.status === 'blocked' || result.detection_event !== 'none') stats.blocked += 1;
+      this.blocked.set(job.id, stats);
+      await this.onRun(job, result).catch(() => {});
+      if (!this.timers.has(job.id) || !job.enabled) return;
+      // Wait the interval from the START of this run (jittered), minus
+      // the time the session already took — so a 60s session with a
+      // 1s interval starts the next device immediately after, and a
+      // 10s interval with a 60s session does the same. The effective
+      // rate is max(interval, session length); the log says so.
+      const waitMs = Math.max(0, jittered(intervalSec * 1000) - (Date.now() - started));
+      job.nextRunAt = new Date(Date.now() + waitMs).toISOString();
+      const timer = setTimeout(tick, waitMs);
+      this.timers.set(job.id, timer);
+    };
+    const first = setTimeout(tick, jittered(intervalSec * 1000));
+    this.timers.set(job.id, first);
   }
   stop(jobId) { const t = this.timers.get(jobId); if (t) clearTimeout(t); this.timers.delete(jobId); }
   stopAll() { for (const id of [...this.timers.keys()]) this.stop(id); }
