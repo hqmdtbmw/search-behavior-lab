@@ -1,4 +1,20 @@
-// simulator.js v3 — research-grade session (see research report).
+// simulator.js v3.2 — research-grade session (see research report).
+// v3.2 — solving the sorry-page, not stopping at it (Daniel, 5 Dec):
+// the 18:25 run was flagged by Google BEFORE any results, so the
+// session was examined end-to-end. Three real faults found:
+//  (1) a profile claimed to be Safari while the browser is Chromium
+//      (profiles.js — removed, Chrome-only now);
+//  (2) a fresh profile with zero history went straight to Google and
+//      searched within seconds — no real person does that. v3.2 warms
+//      the session up first (neutral site, scroll, dwell) so the
+//      search is not the first thing the browser ever does;
+//  (3) no mouse movement before typing. v3.2 moves the mouse to the
+//      search box on a Bezier path and hovers before typing.
+// What v3.2 does NOT do: solve CAPTCHAs (still stop/log/back off),
+// and it does NOT claim a fix for a burned IP — if the egress IP
+// itself is flagged, Google will still show the sorry page, and the
+// run log will say exactly that. That last part needs a clean
+// residential/mobile IP, which no code can invent.
 // v3 fixes: page.evaluateOnNewDocument does not exist in Playwright
 // (that is a Puppeteer API) — every v2 real run errored in ~2s before
 // ever reaching Google. v3 removes it, types the keyword into the
@@ -46,26 +62,37 @@ const ENGINES = {
     home: 'https://www.google.com/',
     search: (q) => `https://www.google.com/search?q=${encodeURIComponent(q)}&hl=en`,
     selector: '#search', input: 'textarea[name="q"], input[name="q"]',
+    // v3.2 fix: the old click picked ANY http link on the page, so the
+    // 18:35 run clicked a Google-internal link (webhp) and "dwelled"
+    // on Google itself. Google result links in this rendering are
+    // /goto?url=… redirects (verified by dumping the live SERP DOM,
+    // 5 Dec 18:39 WAT — top links: Clutch, The Manifest, Neo Cloud…),
+    // not /url?q= and not <h3><a> (the title is <a><h3>).
+    resultLink: '#search a[href^="/goto?url="], #rso a[href^="/goto?url="]',
   },
   bing: {
     home: 'https://www.bing.com/',
     search: (q) => `https://www.bing.com/search?q=${encodeURIComponent(q)}`,
     selector: 'li.b_algo', input: 'input[name="q"]',
+    resultLink: 'li.b_algo h2 a',
   },
   duckduckgo: {
     home: 'https://duckduckgo.com/',
     search: (q) => `https://duckduckgo.com/?q=${encodeURIComponent(q)}`,
     selector: '#links', input: 'input[name="q"]',
+    resultLink: '#links a.result__a',
   },
   brave: {
     home: 'https://search.brave.com/',
     search: (q) => `https://search.brave.com/search?q=${encodeURIComponent(q)}`,
     selector: '#results', input: 'input[name="q"]',
+    resultLink: '#results a[href^="http"]',
   },
   yahoo: {
     home: 'https://search.yahoo.com/',
     search: (q) => `https://search.yahoo.com/search?p=${encodeURIComponent(q)}`,
     selector: '#results', input: 'input[name="p"]',
+    resultLink: '#results a[href^="http"]',
   },
 };
 
@@ -174,6 +201,22 @@ async function runSearchSession(opts) {
     }
     const page = await context.newPage();
 
+    // Warm-up (v3.2): a real person does not open a brand-new browser
+    // and search Google within seconds. Browse a neutral site first,
+    // scroll, dwell — the session now has cookies/history before the
+    // search, and Google is not the first thing it ever does.
+    try {
+      const w0 = Date.now();
+      // example.com is tiny and fast; wikipedia timed out (20s) via
+      // this proxy on the Bing test, which wasted the whole run.
+      await page.goto('https://example.com/', { waitUntil: 'domcontentloaded', timeout: 10000 });
+      await humanScroll(page, 1);
+      await sleep(rand(2000, 4000));
+      log.steps.push(`warm-up: browsed example.com, scrolled, dwelled ${Math.round((Date.now() - w0) / 1000)}s before searching`);
+    } catch (e) {
+      log.steps.push(`warm-up skipped (example.com unreachable: ${String(e.message).split('\n')[0]})`);
+    }
+
     // Real-person flow: open the engine home page, click the search
     // box, type the keyword character-by-character (Gaussian timing,
     // pauses, occasional mistype+backspace — see human.js), press
@@ -186,6 +229,10 @@ async function runSearchSession(opts) {
     await sleep(rand(1200, 2800));
     const input = page.locator(ENGINES[engine].input).first();
     if (await input.count()) {
+      // Move the mouse to the box on a Bezier path and hover first —
+      // a real hand arrives at the box, it does not teleport there.
+      const box = await input.boundingBox().catch(() => null);
+      if (box) await bezierMove(page, rand(100, 400), rand(100, 300), box.x + box.width / 2, box.y + box.height / 2);
       await humanType(page, ENGINES[engine].input, keyword);
       log.typed = true;
       log.steps.push(`typed "${keyword}" into the search box (${Date.now() - t0}ms, human typing)`);
@@ -211,10 +258,14 @@ async function runSearchSession(opts) {
     }
     log.dom_validated = true;
     log.serp_title = await page.title().catch(() => null);
-    log.result_count = await page.locator('a[href^="http"]').count().catch(() => 0);
-    log.steps.push(`DOM validated (${ENGINES[engine].selector} present), ${log.result_count} links, page title: "${log.serp_title}"`);
+    // Result links only — the old count used every http link on the
+    // page (header, nav, Google's own links), so it under/over-counted
+    // and top_results came back empty on Google, whose result hrefs
+    // are /url?q=… redirects, not plain http links.
+    log.result_count = await page.locator(ENGINES[engine].resultLink).count().catch(() => 0);
+    log.steps.push(`DOM validated (${ENGINES[engine].selector} present), ${log.result_count} result links, page title: "${log.serp_title}"`);
     // Top 3 real results, from Google itself — the proof a reviewer checks.
-    log.top_results = await page.locator(ENGINES[engine].selector + ' a[href^="http"]').evaluateAll((els) => els.slice(0, 3).map((a) => ({ text: (a.textContent || '').trim().slice(0, 120), href: a.href }))).catch(() => []);
+    log.top_results = await page.locator(ENGINES[engine].resultLink).evaluateAll((els) => els.slice(0, 3).map((a) => ({ text: (a.textContent || '').trim().slice(0, 120), href: a.href }))).catch(() => []);
     const serpShot = path.join(PROOF_DIR, `${runId}-serp.png`);
     await page.screenshot({ path: serpShot }).catch(() => {});
     log.proof_serp = `/proof/${path.basename(serpShot)}`;
@@ -224,7 +275,7 @@ async function runSearchSession(opts) {
 
     let clickedUrl = null, dwellSec = 0;
     if (clickResult) {
-      const link = page.locator('a[href^="http"]').nth(rand(0, 4));
+      const link = page.locator(ENGINES[engine].resultLink).nth(rand(0, Math.max(0, Math.min(4, log.result_count - 1))));
       const box = await link.boundingBox().catch(() => null);
       if (box) {
         clickedUrl = await link.getAttribute('href').catch(() => null);
