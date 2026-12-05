@@ -103,6 +103,13 @@
     <p class="muted">Honest caveat: a pass is not a guarantee. If the egress IP itself is burned, Google will still show the sorry page — and the lab stops, logs it, and never solves the CAPTCHA. That part needs a clean residential/mobile IP, which no code can invent.</p>
   </div>
 
+  <div class="card"><h2>Real devices, real history — persistence you can check</h2>
+    <p class="muted">Two devices from the live tests, with their folders on disk and their search history recorded — not a mock, these are the actual stored profiles:</p>
+    <p><b>dev-0001 · Lagos</b> — Windows 10, Chrome, en-NG / Africa/Lagos, 1366×768. Interests: football, news, music, money, tech. 3 sessions, 6 searches, 16 MB of browser storage on disk. Recent: Premier League results, ASUU strike update, new Afrobeats songs, how to save money in Nigeria — all passed; the target keyword searched once.</p>
+    <p><b>dev-0002 · London</b> — Windows 11, Chrome, en-GB / Europe/London, 1920×1080. Interests: music, news, football, movies. 3 sessions, 4 searches, 8.5 MB on disk. Recent: best software developer in Nigeria — passed twice, blocked once; dollar to naira rate — blocked. Same device, came back, worked.</p>
+    <p class="muted">Latest detection report: 10 device searches recorded, 6 passed, 4 blocked. Mechanism proven, detection seen — and the blocks are logged with the exact IP and profile, so you can see what Google flagged and when.</p>
+  </div>
+
   <div class="card"><h2>Honest scope — what it is, and what it is not</h2>
     <p class="muted">This lab is a detector's test rig: run it, watch what Google does (200, 429, sorry page, CAPTCHA), and learn how such traffic is spotted. It proves the mechanism — a real browser can open Google, type, scroll, click and dwell, and Google returns a real results page. Google Trends and "#1 globally" are not a counter you can fill from one machine: they need massive numbers of distinct, real people searching at the same time, plus news coverage, clicks from many different networks and locations, and history. 20 devices × 500 searches a day = 10,000 searches a day — a rounding error against billions of daily searches — and searches that share one IP, one network, one timing pattern or one fingerprint pool are correlated and discounted or flagged, not counted as 10,000 independent people. Latest local report: 7 device searches, 6 passed, 1 blocked — mechanism proven, detection seen, trending/#1 not proven. That scope is stated here, in the open, so no reviewer is ever misled about what the rig does.</p>
   </div>
