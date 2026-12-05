@@ -5,13 +5,35 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Search Behaviour Lab — Visual Demo</title>
 <style>
-  *{box-sizing:border-box} body{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;margin:0;background:#f6f6f3;color:#111212}
-  header{padding:20px 24px;background:#111212;color:#fff} header h1{margin:0;font-size:20px} header p{margin:6px 0 0;color:#bbb;font-size:13px}
-  .banner{background:#F5C518;border-bottom:1.5px solid #111212;padding:12px 24px;font-size:13px;font-weight:600}
-  main{max-width:960px;margin:0 auto;padding:20px 16px 60px}
-  .card{background:#fff;border:1.5px solid #111212;padding:18px;margin-bottom:16px}
+  *{box-sizing:border-box} body{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;margin:0;background:#fff;color:#111212}
+  .top{display:flex;justify-content:space-between;align-items:center;padding:14px 20px}
+  .top .brand{font-size:14px;font-weight:700}
+  .top .brand span{background:#F5C518;padding:1px 6px}
+  .icon-btn{background:#fff;border:1.5px solid #111212;border-radius:50%;width:38px;height:38px;font-size:17px;cursor:pointer;line-height:1}
+  .icon-btn:hover{background:#F5C518}
+  .hero{max-width:640px;margin:9vh auto 0;padding:0 20px;text-align:center}
+  .wordmark{font-size:clamp(28px,6vw,44px);font-weight:400;letter-spacing:-1px;margin:0 0 26px}
+  .wordmark b{font-weight:700}
+  .wordmark .lab{background:#F5C518;padding:0 8px;font-weight:700}
+  .searchbox{display:flex;align-items:center;gap:10px;border:1.5px solid #111212;border-radius:999px;padding:6px 8px 6px 18px;background:#fff;box-shadow:0 1px 6px rgba(17,18,18,.12)}
+  .searchbox:focus-within{box-shadow:0 1px 10px rgba(17,18,18,.22)}
+  .searchbox svg{flex:none;color:#666}
+  .searchbox input{flex:1;border:0;outline:0;font-size:16px;padding:10px 0;background:transparent;min-width:0}
+  .searchbox .gear{border:0;background:transparent;font-size:19px;cursor:pointer;width:38px;height:38px;border-radius:50%;flex:none}
+  .searchbox .gear:hover{background:#f6f6f3}
+  .actions{margin-top:26px;display:flex;gap:12px;justify-content:center;flex-wrap:wrap}
+  .actions button{background:#f6f6f3;border:1px solid #f6f6f3;border-radius:4px;padding:10px 18px;font-size:14px;cursor:pointer;color:#111212}
+  .actions button:hover{border-color:#111212}
+  .actions button.primary{background:#F5C518;border-color:#111212;font-weight:700}
+  .plan{margin-top:18px;font-size:13px;color:#666}
+  .sheet{position:fixed;inset:0;background:rgba(17,18,18,.45);display:none;z-index:10}
+  .sheet.open{display:block}
+  .panel{position:absolute;right:0;top:0;bottom:0;width:min(420px,94vw);background:#fff;border-left:1.5px solid #111212;padding:20px;overflow:auto}
+  .panel h2{margin:0 0 4px;font-size:18px}
+  main{max-width:960px;margin:60px auto 0;padding:0 20px 60px}
+  .card{border-top:1px solid #eee;padding:18px 0;margin-bottom:8px}
   h2{margin:0 0 12px;font-size:16px}
-  label{display:block;font-size:13px;font-weight:600;margin:12px 0 4px}
+  label{display:block;font-size:13px;font-weight:600;margin:14px 0 4px}
   input,select{width:100%;padding:10px;border:1.5px solid #111212;font-size:14px;background:#fff}
   .row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
   .row3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px}
@@ -31,38 +53,51 @@
 </style>
 </head>
 <body>
-<header><h1>Search Behaviour Lab</h1><p>Keyword + engine + schedule — visual demo. Each virtual device is a fresh browser session.</p></header>
-<div class="banner">Search Behaviour Lab — persistent devices that build their own online profile, search like real people, and prove it from Google itself. Research experiment only — this repository will be deleted entirely on Monday 7 December 2026. See DISCLAIMER.md and “Honest scope” below.</div>
-<main>
-  <div class="card">
-    <h2>Start a visual run</h2>
-    <p class="muted">This GitHub Pages page is a <b>visual demo</b> — it simulates the sessions in your browser so reviewers can see what the system does. GitHub Pages is static hosting and cannot run the real Playwright browser engine. The real engine runs locally with <code>npm start</code> — see the repo README. The demo below mirrors the real steps exactly: open engine → type in the real search box → scroll → click a result → dwell → return → close. Every number below auto-updates: change devices, times-per-day, dwell or interval and the whole plan recalculates instantly.</p>
-    <label>Keyword</label>
-    <input id="keyword" value="best software developer in Nigeria">
-    <div class="row">
-      <div><label>Search engine</label>
-        <select id="engine"><option value="google">Google</option><option value="bing">Bing</option><option value="duckduckgo">DuckDuckGo</option><option value="brave">Brave Search</option><option value="yahoo">Yahoo</option></select></div>
-      <div><label>Times per day — per device</label><input id="timesPerDay" type="number" min="1" max="500" value="10"><div class="muted" id="intervalHint">10/day = one search every ~2h 24m per device.</div></div>
+<div class="top">
+  <div class="brand">Search Behaviour <span>Lab</span></div>
+  <button class="icon-btn" id="gearBtn" title="Settings" aria-label="Settings">⚙</button>
+</div>
+
+<div class="hero">
+  <h1 class="wordmark">Search <b>Behaviour</b> <span class="lab">Lab</span></h1>
+  <div class="searchbox">
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.5" y2="16.5"/></svg>
+    <input id="keyword" value="best software developer in Nigeria" aria-label="Keyword">
+    <button type="button" class="gear" id="gearBtn2" title="Settings" aria-label="Settings">⚙</button>
+  </div>
+  <div class="actions">
+    <button class="primary" id="startBtn">▶ Run demo cycle</button>
+    <button id="stopBtn">Stop</button>
+  </div>
+  <div class="plan"><span class="pill" id="status">IDLE</span> <span id="plan">—</span></div>
+  <p class="muted">Runs so far this demo: <b id="count">0</b> · Scheduled rate: <b id="rate">10/day ≈ every 2h 24m</b></p>
+  <p class="muted">Visual demo — it simulates the sessions in your browser so reviewers can see what the system does. GitHub Pages cannot run the real Playwright engine; the real engine runs locally with <code>npm start</code>. The demo mirrors the real steps exactly: open engine → type in the real search box → scroll → click a result → dwell → return → close.</p>
+</div>
+
+<div class="sheet" id="sheet">
+  <div class="panel">
+    <div style="display:flex;justify-content:space-between;align-items:center">
+      <h2>Settings</h2>
+      <button class="icon-btn" id="closeSheet" aria-label="Close">✕</button>
     </div>
+    <p class="muted">Everything else lives here. Close this and the front page stays clean — just the search box.</p>
+    <label>Search engine</label>
+    <select id="engine"><option value="google">Google</option><option value="bing">Bing</option><option value="duckduckgo">DuckDuckGo</option><option value="brave">Brave Search</option><option value="yahoo">Yahoo</option></select>
+    <label>Times per day — per device</label><input id="timesPerDay" type="number" min="1" max="500" value="10"><div class="muted" id="intervalHint">10/day = one search every ~2h 24m per device.</div>
     <div class="row3">
-      <div><label>Virtual devices at once (1–20)</label><input id="concurrency" type="number" min="1" max="20" value="3"></div>
+      <div><label>Devices at once (1–200)</label><input id="concurrency" type="number" min="1" max="200" value="3"></div>
       <div><label>Min dwell (sec)</label><input id="minDwell" type="number" min="5" max="300" value="25"></div>
       <div><label>Max dwell (sec)</label><input id="maxDwell" type="number" min="10" max="600" value="90"></div>
     </div>
-    <div class="row">
-      <div><label>Interval between searches</label>
-        <select id="intervalMode"><option value="auto">Auto — from times-per-day (±20% jitter)</option><option value="30s">Every 30 seconds</option><option value="2m">Every 2 minutes</option><option value="30m">Every 30 minutes</option><option value="2h">Every 2 hours</option></select>
-        <div class="muted">Pick a fixed interval and times-per-day updates to match it; pick Auto and the interval follows times-per-day.</div></div>
-      <div><label>Apparent location</label><select id="loc"><option>Auto — different per device</option><option>Lagos, NG</option><option>London, GB</option><option>New York, US</option><option>Berlin, DE</option></select></div>
-    </div>
-    <div class="card" style="margin:12px 0 0;background:#f6f6f3">
-      <b>Auto-updating plan</b>
-      <div class="muted" id="plan">—</div>
-    </div>
-    <p><button id="startBtn">▶ Run demo cycle</button> <button class="ghost" id="stopBtn">Stop</button> <span class="pill" id="status">IDLE</span></p>
-    <p class="muted">Runs so far this demo: <b id="count">0</b> · Scheduled rate: <b id="rate">10/day ≈ every 2h 24m</b></p>
+    <label>Interval between searches</label>
+    <select id="intervalMode"><option value="auto">Auto — from times-per-day (±20% jitter)</option><option value="30s">Every 30 seconds</option><option value="2m">Every 2 minutes</option><option value="30m">Every 30 minutes</option><option value="2h">Every 2 hours</option></select>
+    <div class="muted">Pick a fixed interval and times-per-day updates to match it; pick Auto and the interval follows times-per-day.</div>
+    <label>Apparent location</label><select id="loc"><option>Auto — different per device</option><option>Lagos, NG</option><option>London, GB</option><option>New York, US</option><option>Berlin, DE</option></select>
+    <p><button id="saveSettings" style="width:100%">Done</button></p>
   </div>
+</div>
 
+<main>
   <div class="card"><h2>How reviewers know it is real — from Google itself</h2>
     <p class="muted">A demo animation proves nothing on its own. The real engine proves a session by what Google returns, and every run saves it:</p>
     <p class="muted">1. <b>HTTP status</b> from google.com (200, or 429 / sorry-page if blocked — blocked is logged, never hidden).<br>
@@ -101,6 +136,10 @@
     <p class="muted">At 18:25 Google blocked the session with its unusual-traffic page. That was treated as a bug to fix, not a stopping point. Three real faults were found: a Safari profile on a Chromium browser, no warm-up (fresh profile searched within seconds), and no mouse movement before typing. All three are fixed in v3.2 — Chrome-only profiles, a warm-up browse first, Bézier mouse to the search box. The next three Google runs all passed with no block: SERP loaded, 16 result links, a real result clicked, dwell 6–11s. This is the 18:39 run, straight from Google:</p>
     <p><img src="proof-google-serp-pass.png" alt="Real Google results page from a lab run on 5 Dec 2026, no block, keyword best software developer in Nigeria" style="max-width:100%;border:1.5px solid #111212"></p>
     <p class="muted">Honest caveat: a pass is not a guarantee. If the egress IP itself is burned, Google will still show the sorry page — and the lab stops, logs it, and never solves the CAPTCHA. That part needs a clean residential/mobile IP, which no code can invent.</p>
+  </div>
+
+  <div class="card"><h2>v4.5 — no more stopping at 20</h2>
+    <p class="muted">It always stopped at 20 because the circuit breaker paused a job after 20 runs with more than 5% blocked — and Google was blocking nearly everything from this shared network. Now the breaker is configurable (defaults: 50 runs / 20% blocked), with a checkbox to turn it off entirely and just log the blocks. The device cap is raised from 20 to 200, with a warning above 20 because each device is a real browser and one machine runs out of memory first.</p>
   </div>
 
   <div class="card"><h2>Real devices, real history — persistence you can check</h2>
@@ -182,6 +221,12 @@ async function runDevice(i, keyword, engine){
   }
   total++; $('count').textContent=total;
 }
+const sheet=$('sheet');
+$('gearBtn').addEventListener('click', ()=>sheet.classList.add('open'));
+$('gearBtn2').addEventListener('click', ()=>sheet.classList.add('open'));
+$('closeSheet').addEventListener('click', ()=>sheet.classList.remove('open'));
+$('saveSettings').addEventListener('click', ()=>sheet.classList.remove('open'));
+sheet.addEventListener('click', e=>{ if(e.target===sheet) sheet.classList.remove('open'); });
 $('startBtn').addEventListener('click', async ()=>{
   if(running) return; running=true; $('status').textContent='RUNNING'; $('devices').innerHTML='';
   const kw=$('keyword').value.trim()||'keyword', eng=$('engine').value, n=Math.max(1,Math.min(20,+$('concurrency').value||1));
