@@ -43,14 +43,19 @@
             <option value="brave">Brave Search</option>
             <option value="yahoo">Yahoo</option>
           </select></div>
-        <div><label>Times per day</label>
+        <div><label>Times per day — per device</label>
           <input id="timesPerDay" type="number" min="1" max="500" value="10">
-          <div class="hint">100 = every ~14 min, with ±20% jitter. Max 500.</div></div>
+          <div class="hint" id="intervalHint">10/day = one search every ~2h 24m, with ±20% jitter.</div></div>
       </div>
       <div class="row3">
-        <div><label>Parallel instances</label><input id="concurrency" type="number" min="1" max="5" value="1"></div>
+        <div><label>Parallel instances (devices)</label><input id="concurrency" type="number" min="1" max="20" value="1"></div>
         <div><label>Min dwell (sec)</label><input id="minDwellSec" type="number" min="5" value="25"></div>
         <div><label>Max dwell (sec)</label><input id="maxDwellSec" type="number" min="10" value="90"></div>
+      </div>
+      <div class="card" style="margin:12px 0 0;background:#f6f6f3">
+        <b>Auto-updating plan</b>
+        <div class="muted" id="plan">—</div>
+        <div class="hint">Change any number above and this updates instantly. Interval = 24h ÷ times-per-day, jittered ±20% so runs never land on a clock grid. Total searches = times-per-day × devices.</div>
       </div>
       <label>Proxies — one per line, optional (each instance uses a different one = different apparent location)</label>
       <textarea id="proxies" rows="3" placeholder="http://user:pass@proxy-host:8080"></textarea>
@@ -77,8 +82,8 @@ async function load(){
     </div>`).join('') : '<p class="muted">No jobs yet.</p>';
   const runs = await (await fetch('/api/runs')).json();
   document.getElementById('runs').innerHTML = runs.length ? runs.slice(0,30).map(r=>`
-    <div class="run"><span class="${r.status==='ok'?'ok':'err'}">${r.status.toUpperCase()}</span> · <b>${r.keyword}</b> (${r.engine}) · ${new Date(r.startedAt).toLocaleString()}<br>
-    <span class="muted">${r.clickedUrl ? 'Clicked: '+r.clickedUrl+' · dwell '+r.dwellSec+'s · ' : ''}UA: ${r.fingerprint?.userAgent?.slice(0,60)}… · ${r.fingerprint?.viewport?.width}x${r.fingerprint?.viewport?.height} · ${r.fingerprint?.locale} / ${r.fingerprint?.timezoneId}${r.fingerprint?.proxy ? ' · proxy: '+r.fingerprint.proxy : ''}${r.error ? ' · '+r.error : ''}</span></div>`).join('') : '<p class="muted">No runs yet.</p>';
+    <div class="run"><span class="${r.status==='ok'?'ok':'err'}">${r.status.toUpperCase()}</span> · <b>${r.keyword}</b> (${r.engine}) · ${new Date(r.startedAt).toLocaleString()} · session ${r.session_seconds||'?'}s${r.detection_event && r.detection_event!=='none' ? ' · DETECTION: '+r.detection_event : ''}<br>
+    <span class="muted">${r.serp_title ? 'Google page title: “'+r.serp_title+'” · ' : ''}${r.top_results?.length ? 'Top result: '+r.top_results[0].text+' · ' : ''}${r.clickedUrl ? 'Clicked: '+r.clickedUrl+' · dwell '+r.dwellSec+'s · ' : ''}${r.typed ? 'typed in the real search box · ' : ''}UA: ${r.fingerprint?.userAgent?.slice(0,60)}… · ${r.fingerprint?.viewport?.width}x${r.fingerprint?.viewport?.height} · ${r.fingerprint?.locale} / ${r.fingerprint?.timezoneId}${r.fingerprint?.proxy ? ' · proxy: '+r.fingerprint.proxy : ''}${r.error ? ' · '+r.error : ''}${r.proof_serp ? ' · <a href="'+r.proof_serp+'" target="_blank">SERP screenshot (proof)</a>' : ''}${r.proof_destination ? ' · <a href="'+r.proof_destination+'" target="_blank">destination screenshot</a>' : ''}</span></div>`).join('') : '<p class="muted">No runs yet. Press “Run now” on a job — each run saves a SERP screenshot so you can check Google itself.</p>';
 }
 async function runNow(id){ await fetch('/api/jobs/'+id+'/run-now',{method:'POST'}); load(); }
 async function toggleJob(id){ await fetch('/api/jobs/'+id+'/toggle',{method:'POST'}); load(); }
@@ -90,6 +95,19 @@ document.getElementById('form').addEventListener('submit', async e=>{
   if(!r.ok){ alert((await r.json()).error||'Failed'); return; }
   e.target.reset(); clickResult.checked=true; timesPerDay.value=10; load();
 });
+function fmtInterval(ms){ const m=Math.round(ms/60000); return m>=60 ? Math.floor(m/60)+'h '+(m%60)+'m' : m+'m'; }
+function updatePlan(){
+  const times=Math.max(1,+timesPerDay.value||1), dev=Math.max(1,Math.min(20,+concurrency.value||1));
+  const minD=Math.max(1,+minDwellSec.value||25), maxD=Math.max(minD,+maxDwellSec.value||90);
+  const avg=Math.round((minD+maxD)/2), intervalMs=Math.floor(86400000/times);
+  document.getElementById('intervalHint').textContent = times+'/day = one search every ~'+fmtInterval(intervalMs)+' per device, with ±20% jitter.';
+  document.getElementById('plan').textContent =
+    `Per device: ${times} searches/day, every ~${fmtInterval(intervalMs)} (±20% jitter) · ` +
+    `${dev} device(s) → ${times*dev} total searches/day (${Math.round(times*dev/24*10)/10}/hour) · ` +
+    `session: type + scroll + click + dwell ${minD}–${maxD}s (avg ${avg}s) · total dwell ~${Math.round(times*dev*avg/60)} min/day`;
+}
+['timesPerDay','concurrency','minDwellSec','maxDwellSec'].forEach(id=>document.getElementById(id).addEventListener('input', updatePlan));
+updatePlan();
 load(); setInterval(load, 15000);
 </script>
 </body>
