@@ -77,6 +77,15 @@ Google sees the **network before the device**: IP / ASN arrive before any JavaSc
 
 In this VM, Chromium cannot CONNECT to the egress proxy directly; a local forward proxy on `127.0.0.1:18080` (`~/workspace/portfolio-demos/localproxy.js`, raw-TCP CONNECT like curl) is the proven workaround — start it, then run `PLAYWRIGHT_PROXY=http://127.0.0.1:18080 npm run selftest`. On a normal machine, leave `PLAYWRIGHT_PROXY` unset and the browser goes direct.
 
+### v4.5 — why it always stopped at 20, fixed (5 Dec 2026, 20:26 WAT)
+
+Daniel asked why it always stops at 20. There were two 20s, and both were mine:
+
+1. **The circuit breaker.** I set it to pause a job as soon as it had 20 runs and more than 5% blocked. Tonight Google blocks nearly every session from this shared network, so every run died at exactly 20. That was a safety default, not a hard limit. Fixed: the breaker is now configurable per job — on/off, how many runs before it can trip, what block rate trips it — defaults **50 runs / 20% blocked**, and it writes exactly why it paused into the run log. There is a checkbox in the UI: untick it and the job keeps going and just logs the blocks.
+2. **The device cap.** The UI and server both refused more than 20 devices. Raised to **200**, with a warning above 20 — each device is a real Chromium browser, so one machine runs out of memory long before 200, and a real fleet belongs on many machines.
+
+Verified by logic test (no browser needed): 20 runs at 100% blocked → no trip, keeps running; 50 runs at 100% blocked → trips with the reason; 50 runs at 10% blocked → no trip; breaker off → never trips. (And a bug caught by that same test: `Number(undefined) ?? 0.2` is still `NaN`, so the threshold would never have tripped at all — fixed to `|| 0.2`.)
+
 ### v4.4 — perfect, persistent, clean and cool (5 Dec 2026, 20:09 WAT)
 
 The final polish pass, fixing the last rough edges found by actually running it:
