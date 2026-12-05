@@ -5,161 +5,202 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Search Behaviour Lab</title>
 <style>
-  *{box-sizing:border-box} body{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;margin:0;background:#f6f6f3;color:#111212}
-  header{padding:20px 24px;background:#111212;color:#fff} header h1{margin:0;font-size:20px} header p{margin:6px 0 0;color:#bbb;font-size:13px}
-  main{max-width:960px;margin:0 auto;padding:20px 16px 60px}
-  .card{background:#fff;border:1.5px solid #111212;padding:18px;margin-bottom:16px}
-  h2{margin:0 0 12px;font-size:16px}
-  label{display:block;font-size:13px;font-weight:600;margin:12px 0 4px}
+  *{box-sizing:border-box} body{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;margin:0;background:#fff;color:#111212}
+  /* Google-style top bar: almost nothing — a wordmark left, settings right. */
+  .top{display:flex;justify-content:space-between;align-items:center;padding:14px 20px}
+  .top .brand{font-size:14px;font-weight:700}
+  .top .brand span{background:#F5C518;padding:1px 6px}
+  .icon-btn{background:#fff;border:1.5px solid #111212;border-radius:50%;width:38px;height:38px;font-size:17px;cursor:pointer;line-height:1}
+  .icon-btn:hover{background:#F5C518}
+  /* Google-style centre: big wordmark, one search box, two buttons. */
+  .hero{max-width:640px;margin:9vh auto 0;padding:0 20px;text-align:center}
+  .wordmark{font-size:clamp(28px,6vw,44px);font-weight:400;letter-spacing:-1px;margin:0 0 26px}
+  .wordmark b{font-weight:700}
+  .wordmark .lab{background:#F5C518;padding:0 8px;font-weight:700}
+  .searchbox{display:flex;align-items:center;gap:10px;border:1.5px solid #111212;border-radius:999px;padding:6px 8px 6px 18px;background:#fff;box-shadow:0 1px 6px rgba(17,18,18,.12)}
+  .searchbox:focus-within{box-shadow:0 1px 10px rgba(17,18,18,.22)}
+  .searchbox svg{flex:none;color:#666}
+  .searchbox input{flex:1;border:0;outline:0;font-size:16px;padding:10px 0;background:transparent;min-width:0}
+  .searchbox .gear{border:0;background:transparent;font-size:19px;cursor:pointer;width:38px;height:38px;border-radius:50%;flex:none}
+  .searchbox .gear:hover{background:#f6f6f3}
+  .actions{margin-top:26px;display:flex;gap:12px;justify-content:center;flex-wrap:wrap}
+  .actions button{background:#f6f6f3;border:1px solid #f6f6f3;border-radius:4px;padding:10px 18px;font-size:14px;cursor:pointer;color:#111212}
+  .actions button:hover{border-color:#111212}
+  .actions button.primary{background:#F5C518;border-color:#111212;font-weight:700}
+  .plan{margin-top:18px;font-size:13px;color:#666}
+  /* Settings: hidden behind the gear — everything else lives here. */
+  .sheet{position:fixed;inset:0;background:rgba(17,18,18,.45);display:none;z-index:10}
+  .sheet.open{display:block}
+  .panel{position:absolute;right:0;top:0;bottom:0;width:min(420px,94vw);background:#fff;border-left:1.5px solid #111212;padding:20px;overflow:auto}
+  .panel h2{margin:0 0 4px;font-size:18px}
+  .panel .muted{color:#666;font-size:12px}
+  label{display:block;font-size:13px;font-weight:600;margin:14px 0 4px}
   input,select,textarea{width:100%;padding:10px;border:1.5px solid #111212;font-size:14px;background:#fff}
   .row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
-  .row3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px}
-  button{background:#F5C518;border:1.5px solid #111212;padding:11px 16px;font-weight:700;cursor:pointer;font-size:14px}
-  button.ghost{background:#fff}
-  .job{border:1.5px solid #111212;padding:12px;margin-bottom:10px;background:#fff}
+  .hint{font-size:12px;color:#666;margin-top:6px}
+  .panel #saveSettings{background:#F5C518;border:1.5px solid #111212;padding:11px 16px;font-weight:700;cursor:pointer;font-size:14px;width:100%;margin-top:18px}
+  .close-x{background:#fff;border:1.5px solid #111212;width:34px;height:34px;cursor:pointer;font-size:15px;flex:none;border-radius:50%}
+  /* Below the fold: jobs, devices, runs — plain lists, no heavy cards. */
+  main{max-width:960px;margin:60px auto 0;padding:0 20px 60px}
+  h2{font-size:16px;margin:28px 0 10px}
+  .job{border-top:1px solid #eee;padding:12px 0;font-size:14px}
   .job b{font-size:15px} .muted{color:#666;font-size:12px}
   .pill{display:inline-block;background:#111212;color:#fff;padding:2px 8px;font-size:11px;margin-right:6px}
   .pill.off{background:#999}
   .run{font-size:13px;border-top:1px solid #eee;padding:8px 0}
   .ok{color:#0a7a2f;font-weight:700} .err{color:#b00;font-weight:700}
-  .hint{font-size:12px;color:#666;margin-top:6px}
-  @media(max-width:640px){.row,.row3{grid-template-columns:1fr}}
+  button.small{background:#fff;border:1.5px solid #111212;padding:6px 12px;cursor:pointer;font-size:13px;margin-right:6px}
+  button.small:hover{background:#F5C518}
+  footer{max-width:960px;margin:0 auto;padding:0 20px 40px;font-size:12px;color:#666}
+  @media(max-width:640px){.row{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
-<header><h1>Search Behaviour Lab</h1><p>Keyword + engine + schedule. v4: each device is a persistent profile with its own browser storage, interests and history — it searches different things, clicks, reads, and comes back. Research build — see README for detection notes.</p></header>
-<main>
-  <div class="card">
-    <h2>New scheduled search</h2>
-    <form id="form">
-      <label>Keywords — separate with commas. The first is the target; the rest are also searched, so no device ever searches only one thing.</label>
-      <input id="keyword" placeholder="e.g. best software developer in Nigeria, best laptop for programming 2026, Premier League results today" required>
-      <div class="hint">Paste as many as you like. Each device picks a different keyword per search — ~1 in 4 searches is the target, the rest are its interests (football, music, food, tech, news…), so its profile builds up like a real person's.</div>
-      <label><input type="checkbox" id="useDevices" checked style="width:auto"> Use persistent device profiles (recommended) — each device keeps its own browser storage, cookies and history between sessions</label>
-      <div class="row">
-        <div><label>Target-keyword share</label>
-          <select id="targetRatio">
-            <option value="0.1">1 in 10 searches is the target</option>
-            <option value="0.25" selected>1 in 4 searches is the target</option>
-            <option value="0.5">1 in 2 searches is the target</option>
-          </select></div>
-        <div><label>Searches per device session</label>
-          <select id="searchesPerSession">
-            <option value="">Auto (2–4, device decides)</option>
-            <option value="2">2</option>
-            <option value="3">3</option>
-            <option value="4">4</option>
-          </select></div>
-      </div>
-      <label>Run mode</label>
-      <select id="mode">
-        <option value="scheduled">Scheduled — X times per day, per device</option>
-        <option value="continuous">Continuous — run every N seconds for a set number of hours, rotating devices one at a time</option>
-      </select>
-      <div class="row" id="continuousRow" style="display:none">
-        <div><label>Run every (seconds)</label><input id="intervalSec" type="number" min="1" value="1">
-          <div class="hint">Starts every N seconds — but a real session takes ~60s, so with few devices the real rate is one session every ~60s, rotating. A true 1-per-second rate needs ~60 devices on distinct IPs.</div></div>
-        <div><label>For how many hours</label><input id="durationHours" type="number" min="1" max="168" value="34">
-          <div class="hint">34 hours = 122,400 starts at 1/sec. The run stops by itself when the time is up.</div></div>
-      </div>
-      <div class="row">
-        <div><label>Search engine</label>
-          <select id="engine">
-            <option value="google">Google</option>
-            <option value="bing">Bing</option>
-            <option value="duckduckgo">DuckDuckGo</option>
-            <option value="brave">Brave Search</option>
-            <option value="yahoo">Yahoo</option>
-          </select></div>
-        <div><label>Times per day — per device</label>
-          <input id="timesPerDay" type="number" min="1" max="500" value="10">
-          <div class="hint" id="intervalHint">10/day = one search every ~2h 24m, with ±20% jitter.</div></div>
-      </div>
-      <div class="row3">
-        <div><label>Parallel instances (devices)</label><input id="concurrency" type="number" min="1" max="20" value="1"></div>
-        <div><label>Min dwell (sec)</label><input id="minDwellSec" type="number" min="5" value="25"></div>
-        <div><label>Max dwell (sec)</label><input id="maxDwellSec" type="number" min="10" value="90"></div>
-      </div>
-      <div class="card" style="margin:12px 0 0;background:#f6f6f3">
-        <b>Auto-updating plan</b>
-        <div class="muted" id="plan">—</div>
-        <div class="hint">Change any number above and this updates instantly. Interval = 24h ÷ times-per-day, jittered ±20% so runs never land on a clock grid. Total searches = times-per-day × devices.</div>
-      </div>
-      <label>Proxies — one per line, optional (each instance uses a different one = different apparent location)</label>
-      <textarea id="proxies" rows="3" placeholder="http://user:pass@proxy-host:8080"></textarea>
-      <div class="hint">Leave empty to run from this machine. Proxies are supplied by you — the lab does not provide them.</div>
-      <label><input type="checkbox" id="clickResult" checked style="width:auto"> Click a result and dwell on the page, then return</label>
-      <p><button type="submit">Create &amp; start schedule</button></p>
-    </form>
-  </div>
+<div class="top">
+  <div class="brand">Search Behaviour <span>Lab</span></div>
+  <button class="icon-btn" id="gearBtn" title="Settings" aria-label="Settings">⚙</button>
+</div>
 
-  <div class="card"><h2>Devices — persistent profiles</h2>
-    <p class="muted">Each device is a stored identity: one fingerprint, one proxy, its own browser folder (cookies, history), interests and a search history. A device that only ever searched one keyword would look like a bot; these search many things and come back day after day.</p>
-    <p><button onclick="createDevices()">Create 3 devices</button> <span class="muted" id="deviceCount"></span></p>
-    <div id="devices">Loading…</div></div>
-  <div class="card"><h2>Scheduled jobs</h2><div id="jobs">Loading…</div></div>
-  <div class="card"><h2>Recent runs</h2><div id="runs">Loading…</div></div>
+<div class="hero">
+  <h1 class="wordmark">Search <b>Behaviour</b> <span class="lab">Lab</span></h1>
+  <form id="form">
+    <div class="searchbox">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.5" y2="16.5"/></svg>
+      <input id="keyword" placeholder="Type keywords, separated by commas…" value="best software developer in Nigeria" required>
+      <button type="button" class="gear" id="gearBtn2" title="Settings" aria-label="Settings">⚙</button>
+    </div>
+    <div class="actions">
+      <button type="submit" class="primary">Start lab</button>
+      <button type="button" id="runNowBtn">Run now</button>
+    </div>
+    <div class="plan" id="plan">—</div>
+  </form>
+</div>
+
+<!-- Settings sheet — everything except the search box lives here. -->
+<div class="sheet" id="sheet">
+  <div class="panel">
+    <div style="display:flex;justify-content:space-between;align-items:center">
+      <h2>Settings</h2>
+      <button class="close-x" id="closeSheet" aria-label="Close">✕</button>
+    </div>
+    <p class="muted">Everything the lab needs, in one place. Close this and the front page stays clean — just the search box.</p>
+    <label>Search engine</label>
+    <select id="engine">
+      <option value="google">Google</option>
+      <option value="bing">Bing</option>
+      <option value="duckduckgo">DuckDuckGo</option>
+      <option value="brave">Brave Search</option>
+      <option value="yahoo">Yahoo</option>
+    </select>
+    <label>Run mode</label>
+    <select id="mode">
+      <option value="scheduled">Scheduled — X times per day, per device</option>
+      <option value="continuous">Continuous — every N seconds for N hours, rotating devices</option>
+    </select>
+    <div class="row" id="continuousRow" style="display:none">
+      <div><label>Run every (seconds)</label><input id="intervalSec" type="number" min="1" value="1"></div>
+      <div><label>For how many hours</label><input id="durationHours" type="number" min="1" max="168" value="34"></div>
+    </div>
+    <div class="row">
+      <div><label>Times per day — per device</label><input id="timesPerDay" type="number" min="1" max="500" value="10"></div>
+      <div><label>Devices at once (1–200)</label><input id="concurrency" type="number" min="1" max="200" value="1"></div>
+    </div>
+    <div class="row">
+      <div><label>Min dwell (sec)</label><input id="minDwellSec" type="number" min="5" value="25"></div>
+      <div><label>Max dwell (sec)</label><input id="maxDwellSec" type="number" min="10" value="90"></div>
+    </div>
+    <label>Target-keyword share</label>
+    <select id="targetRatio">
+      <option value="0.1">1 in 10 searches is the target</option>
+      <option value="0.25" selected>1 in 4 searches is the target</option>
+      <option value="0.5">1 in 2 searches is the target</option>
+    </select>
+    <label><input type="checkbox" id="useDevices" checked style="width:auto"> Use persistent device profiles — each device keeps its own browser storage, cookies and history</label>
+    <label><input type="checkbox" id="clickResult" checked style="width:auto"> Click a result and dwell on the page, then return</label>
+    <label><input type="checkbox" id="circuitBreaker" checked style="width:auto"> Pause the job if Google keeps blocking it (pauses after 50 runs if more than 20% are blocked). Untick to keep going and just log the blocks.</label>
+    <label>Proxies — one per line, optional</label>
+    <textarea id="proxies" rows="3" placeholder="http://user:pass@proxy-host:8080"></textarea>
+    <div class="hint">One distinct proxy per device = one distinct network. Leave empty to run from this machine. Proxies are supplied by you — the lab does not provide them.</div>
+    <button type="button" id="saveSettings">Done</button>
+  </div>
+</div>
+
+<main>
+  <h2>Scheduled jobs</h2><div id="jobs">Loading…</div>
+  <h2>Devices — persistent profiles <button class="small" onclick="createDevices()">Create 3 devices</button></h2>
+  <div id="devices">Loading…</div>
+  <h2>Recent runs</h2><div id="runs">Loading…</div>
 </main>
+<footer>Research experiment only — this lab will be deleted entirely on Monday 7 December 2026. It proves the mechanism (a real browser types, scrolls, clicks, dwells, and Google answers) and logs exactly how Google detects it. See “Honest scope” in the README.</footer>
+
 <script>
+const $=id=>document.getElementById(id);
+const sheet=$('sheet');
+function openSheet(){ sheet.classList.add('open'); }
+function closeSheet(){ sheet.classList.remove('open'); updatePlan(); }
+$('gearBtn').addEventListener('click', openSheet);
+$('gearBtn2').addEventListener('click', openSheet);
+$('closeSheet').addEventListener('click', closeSheet);
+$('saveSettings').addEventListener('click', closeSheet);
+sheet.addEventListener('click', e=>{ if(e.target===sheet) closeSheet(); });
+$('mode').addEventListener('change', e=>{ $('continuousRow').style.display = e.target.value==='continuous' ? 'grid' : 'none'; updatePlan(); });
+
 async function createDevices(){ const r=await fetch('/api/devices',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({count:3})}); if(!r.ok){ alert('Failed'); return; } load(); }
-async function runDevice(id){ await fetch('/api/devices/'+id+'/run-now',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({targetKeywords:document.getElementById('keyword').value})}); load(); }
+async function runDevice(id){ await fetch('/api/devices/'+id+'/run-now',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({targetKeywords:$('keyword').value})}); load(); }
 async function load(){
   const devices = await (await fetch('/api/devices')).json();
-  document.getElementById('deviceCount').textContent = devices.length ? devices.length+' device(s) stored' : 'none yet';
-  document.getElementById('devices').innerHTML = devices.length ? devices.map(d=>`
+  $('devices').innerHTML = devices.length ? devices.map(d=>`
     <div class="job"><b>${d.id}</b> <span class="muted">· ${d.profileId} · ${d.locale} / ${d.timezoneId} · ${d.viewport.width}x${d.viewport.height} · interests: ${d.interests.join(', ')}</span><br>
     <span class="muted">${d.totalSessions} session(s) · ${d.totalSearches} search(es) (${d.targetSearches} target) · last active: ${d.lastActiveAt ? new Date(d.lastActiveAt).toLocaleString() : 'never'}</span><br>
-    <span class="muted">Recent: ${d.history.length ? d.history.slice(0,5).map(h=>h.kind+': '+h.keyword).join(' · ') : 'no searches yet'}</span><br><br>
-    <button onclick="runDevice('${d.id}')">Run a session now</button></div>`).join('') : '<p class="muted">No devices yet. Create some above, or tick “Use persistent device profiles” when you create a job — devices are created automatically.</p>';
+    <span class="muted">Recent: ${d.history.length ? d.history.slice(0,5).map(h=>h.kind+': '+h.keyword).join(' · ') : 'no searches yet'}</span><br>
+    <button class="small" onclick="runDevice('${d.id}')">Run a session now</button></div>`).join('') : '<p class="muted">No devices yet. Create some, or start a job with persistent profiles on — devices are created automatically.</p>';
   const jobs = await (await fetch('/api/jobs')).json();
-  document.getElementById('jobs').innerHTML = jobs.length ? jobs.map(j=>`
+  $('jobs').innerHTML = jobs.length ? jobs.map(j=>`
     <div class="job">
       <span class="pill ${j.enabled?'':'off'}">${j.enabled?'RUNNING':'PAUSED'}</span>
-      <b>${j.keyword}</b> <span class="muted">· ${j.engine} · ${j.timesPerDay}x/day · ${j.concurrency} instance(s) · dwell ${j.minDwellSec}–${j.maxDwellSec}s</span><br>
-      ${j.networkWarning ? `<span class="err">⚠️ ${j.networkWarning}</span><br>` : `<span class="muted">Network: ${j.proxies.length >= j.concurrency ? j.proxies.length+' distinct proxie(s) — one egress per device' : 'no distinct proxies — all devices share this Wi-Fi / public IP'}</span><br>`}
-      <span class="muted">Next run: ${j.nextRunAt ? new Date(j.nextRunAt).toLocaleString() : '—'} · ${j.proxies.length} proxie(s)</span><br><br>
-      <button onclick="runNow('${j.id}')">Run now</button>
-      <button class="ghost" onclick="toggleJob('${j.id}')">${j.enabled?'Pause':'Resume'}</button>
-      <button class="ghost" onclick="delJob('${j.id}')">Delete</button>
-    </div>`).join('') : '<p class="muted">No jobs yet.</p>';
+      <b>${j.keyword}</b> <span class="muted">· ${j.engine} · ${j.mode==='continuous' ? 'continuous, every '+j.intervalSec+'s for '+j.durationHours+'h' : j.timesPerDay+'x/day'} · ${j.concurrency} device(s) · dwell ${j.minDwellSec}–${j.maxDwellSec}s</span><br>
+      ${j.networkWarning ? `<span class="err">⚠️ ${j.networkWarning}</span><br>` : ''}
+      <span class="muted">Next run: ${j.nextRunAt ? new Date(j.nextRunAt).toLocaleString() : '—'}</span><br>
+      <button class="small" onclick="runNow('${j.id}')">Run now</button>
+      <button class="small" onclick="toggleJob('${j.id}')">${j.enabled?'Pause':'Resume'}</button>
+      <button class="small" onclick="delJob('${j.id}')">Delete</button>
+    </div>`).join('') : '<p class="muted">No jobs yet — type keywords above and press Start lab.</p>';
   const runs = await (await fetch('/api/runs')).json();
-  document.getElementById('runs').innerHTML = runs.length ? runs.slice(0,30).map(r=>`
+  $('runs').innerHTML = runs.length ? runs.slice(0,30).map(r=>`
     <div class="run"><span class="${r.status==='ok'?'ok':'err'}">${r.status.toUpperCase()}</span> · <b>${r.keyword}</b> (${r.engine}) · ${new Date(r.startedAt).toLocaleString()} · session ${r.session_seconds||'?'}s${r.detection_event && r.detection_event!=='none' ? ' · DETECTION: '+r.detection_event : ''}<br>
-    <span class="muted">${r.apparent_ip ? 'Apparent IP Google saw: '+r.apparent_ip+(r.shared_network ? ' ⚠️ SHARED NETWORK — same IP as another recent session' : ' · distinct network for this run')+' · ' : ''}${r.serp_title ? 'Google page title: “'+r.serp_title+'” · ' : ''}${r.top_results?.length ? 'Top result: '+r.top_results[0].text+' · ' : ''}${r.clickedUrl ? 'Clicked: '+r.clickedUrl+' · dwell '+r.dwellSec+'s · ' : ''}${r.typed ? 'typed in the real search box · ' : ''}UA: ${r.fingerprint?.userAgent?.slice(0,60)}… · ${r.fingerprint?.viewport?.width}x${r.fingerprint?.viewport?.height} · ${r.fingerprint?.locale} / ${r.fingerprint?.timezoneId}${r.fingerprint?.proxy ? ' · proxy: '+r.fingerprint.proxy : ''}${r.error ? ' · '+r.error : ''}${r.proof_serp ? ' · <a href="'+r.proof_serp+'" target="_blank">SERP screenshot (proof)</a>' : ''}${r.proof_destination ? ' · <a href="'+r.proof_destination+'" target="_blank">destination screenshot</a>' : ''}</span></div>`).join('') : '<p class="muted">No runs yet. Press “Run now” on a job — each run saves a SERP screenshot so you can check Google itself.</p>';
+    <span class="muted">${r.apparent_ip ? 'Apparent IP Google saw: '+r.apparent_ip+(r.shared_network ? ' ⚠️ SHARED NETWORK' : '')+' · ' : ''}${r.serp_title ? 'Google page title: “'+r.serp_title+'” · ' : ''}${r.top_results?.length ? 'Top result: '+r.top_results[0].text+' · ' : ''}${r.clickedUrl ? 'Clicked: '+r.clickedUrl+' · dwell '+r.dwellSec+'s · ' : ''}${r.typed ? 'typed in the real search box · ' : ''}${r.proof_serp ? '<a href="'+r.proof_serp+'" target="_blank">SERP screenshot (proof)</a>' : ''}${r.proof_destination ? ' · <a href="'+r.proof_destination+'" target="_blank">destination screenshot</a>' : ''}</span></div>`).join('') : '<p class="muted">No runs yet. Press “Run now” on a job — each run saves a SERP screenshot so you can check Google itself.</p>';
 }
 async function runNow(id){ await fetch('/api/jobs/'+id+'/run-now',{method:'POST'}); load(); }
 async function toggleJob(id){ await fetch('/api/jobs/'+id+'/toggle',{method:'POST'}); load(); }
 async function delJob(id){ if(confirm('Delete this job?')){ await fetch('/api/jobs/'+id,{method:'DELETE'}); load(); } }
-document.getElementById('form').addEventListener('submit', async e=>{
+$('runNowBtn').addEventListener('click', async ()=>{
+  const jobs = await (await fetch('/api/jobs')).json();
+  if(!jobs.length){ alert('No job yet — press Start lab first.'); return; }
+  await runNow(jobs[0].id);
+});
+$('form').addEventListener('submit', async e=>{
   e.preventDefault();
-  const body={ keywords:keyword.value, engine:engine.value, timesPerDay:+timesPerDay.value, concurrency:+concurrency.value, minDwellSec:+minDwellSec.value, maxDwellSec:+maxDwellSec.value, proxies:proxies.value.split('\n').map(s=>s.trim()).filter(Boolean), clickResult:clickResult.checked, useDevices:useDevices.checked, targetRatio:+targetRatio.value, mode:mode.value, intervalSec:+intervalSec.value, durationHours:+durationHours.value };
+  const body={ keywords:$('keyword').value, engine:$('engine').value, timesPerDay:+$('timesPerDay').value, concurrency:+$('concurrency').value, minDwellSec:+$('minDwellSec').value, maxDwellSec:+$('maxDwellSec').value, proxies:$('proxies').value.split('\n').map(s=>s.trim()).filter(Boolean), clickResult:$('clickResult').checked, useDevices:$('useDevices').checked, targetRatio:+$('targetRatio').value, mode:$('mode').value, intervalSec:+$('intervalSec').value, durationHours:+$('durationHours').value, circuitBreaker:$('circuitBreaker').checked };
   const r=await fetch('/api/jobs',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
   if(!r.ok){ alert((await r.json()).error||'Failed'); return; }
-  e.target.reset(); clickResult.checked=true; timesPerDay.value=10; load();
+  load();
 });
 function fmtInterval(ms){ const m=Math.round(ms/60000); return m>=60 ? Math.floor(m/60)+'h '+(m%60)+'m' : m+'m'; }
 function updatePlan(){
-  if(mode.value==='continuous'){
-    const iv=Math.max(1,+intervalSec.value||1), hrs=Math.max(1,+durationHours.value||34), dev=Math.max(1,Math.min(20,+concurrency.value||1));
+  const dev=Math.max(1,Math.min(200,+$('concurrency').value||1));
+  if($('mode').value==='continuous'){
+    const iv=Math.max(1,+$('intervalSec').value||1), hrs=Math.max(1,+$('durationHours').value||34);
     const eff=Math.max(iv,60), total=Math.floor(hrs*3600/eff);
-    document.getElementById('plan').textContent =
-      `Continuous: starts every ${iv}s for ${hrs}h, rotating across ${dev} device(s) — one at a time, never overlapping · ` +
-      `each session takes ~60s, so the real rate is one session every ~${eff}s (${Math.floor(3600/eff)}/hour) · ` +
-      `about ${total.toLocaleString()} sessions over ${hrs}h · stops by itself when the time is up`;
-    document.getElementById('intervalHint').textContent = iv<60 ? `Starts every ${iv}s, but a session takes ~60s — the next device starts as soon as the last one finishes.` : `One session every ${iv}s.`;
+    $('plan').textContent = `Continuous: every ${iv}s for ${hrs}h · ${dev} device(s), one at a time · real rate ~one session every ${eff}s · about ${total.toLocaleString()} sessions · stops by itself`;
     return;
   }
-  const times=Math.max(1,+timesPerDay.value||1), dev=Math.max(1,Math.min(20,+concurrency.value||1));
-  const minD=Math.max(1,+minDwellSec.value||25), maxD=Math.max(minD,+maxDwellSec.value||90);
+  const times=Math.max(1,+$('timesPerDay').value||1);
+  const minD=Math.max(1,+$('minDwellSec').value||25), maxD=Math.max(minD,+$('maxDwellSec').value||90);
   const avg=Math.round((minD+maxD)/2), intervalMs=Math.floor(86400000/times);
-  document.getElementById('intervalHint').textContent = times+'/day = one search every ~'+fmtInterval(intervalMs)+' per device, with ±20% jitter.';
-  document.getElementById('plan').textContent =
-    `Per device: ${times} searches/day, every ~${fmtInterval(intervalMs)} (±20% jitter) · ` +
-    `${dev} device(s) → ${times*dev} total searches/day (${Math.round(times*dev/24*10)/10}/hour) · ` +
-    `session: type + scroll + click + dwell ${minD}–${maxD}s (avg ${avg}s) · total dwell ~${Math.round(times*dev*avg/60)} min/day`;
+  $('plan').textContent = `${times} searches/day per device, every ~${fmtInterval(intervalMs)} (±20% jitter) · ${dev} device(s) → ${times*dev} total/day · dwell ${minD}–${maxD}s (avg ${avg}s)`;
 }
-document.getElementById('mode').addEventListener('change', e=>{ document.getElementById('continuousRow').style.display = e.target.value==='continuous' ? 'grid' : 'none'; updatePlan(); });
-['timesPerDay','concurrency','minDwellSec','maxDwellSec','intervalSec','durationHours'].forEach(id=>document.getElementById(id).addEventListener('input', updatePlan));
+['timesPerDay','concurrency','minDwellSec','maxDwellSec','intervalSec','durationHours','targetRatio'].forEach(id=>$(id).addEventListener('input', updatePlan));
 updatePlan();
 load(); setInterval(load, 15000);
 </script>
