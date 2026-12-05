@@ -77,6 +77,10 @@ Google sees the **network before the device**: IP / ASN arrive before any JavaSc
 
 In this VM, Chromium cannot CONNECT to the egress proxy directly; a local forward proxy on `127.0.0.1:18080` (`~/workspace/portfolio-demos/localproxy.js`, raw-TCP CONNECT like curl) is the proven workaround — start it, then run `PLAYWRIGHT_PROXY=http://127.0.0.1:18080 npm run selftest`. On a normal machine, leave `PLAYWRIGHT_PROXY` unset and the browser goes direct.
 
+### v4.6 — Google-style UI, settings behind the gear (5 Dec 2026, 20:28 WAT)
+
+Daniel: the UI looked complicated and unfriendly. Rebuilt both pages to look like Google Search, in his style — white, ink #111212, one yellow #F5C518 accent, no gradients, no clutter. Front page now: big wordmark, one rounded search box in the middle, two buttons under it (Start lab / Run now), one small plan line. No mic, no voice button — a gear icon sits inside the search box instead, and clicking it slides in a settings panel with everything else (engine, mode, times/day, devices, dwell, target share, persistent profiles, proxies, circuit breaker). Jobs, devices and runs are plain lists below the fold. The Pages demo got the same treatment. Verified by screenshot: dashboard and demo both render clean, settings panel opens, close button is a small circle (fixed a bug where it rendered as a wide yellow bar).
+
 ### v4.5 — why it always stopped at 20, fixed (5 Dec 2026, 20:26 WAT)
 
 Daniel asked why it always stops at 20. There were two 20s, and both were mine:
