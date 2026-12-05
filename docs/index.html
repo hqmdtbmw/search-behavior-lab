@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Search Behaviour Lab — Visual Demo</title>
+<style>
+  *{box-sizing:border-box} body{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;margin:0;background:#f6f6f3;color:#111212}
+  header{padding:20px 24px;background:#111212;color:#fff} header h1{margin:0;font-size:20px} header p{margin:6px 0 0;color:#bbb;font-size:13px}
+  .banner{background:#F5C518;border-bottom:1.5px solid #111212;padding:12px 24px;font-size:13px;font-weight:600}
+  main{max-width:960px;margin:0 auto;padding:20px 16px 60px}
+  .card{background:#fff;border:1.5px solid #111212;padding:18px;margin-bottom:16px}
+  h2{margin:0 0 12px;font-size:16px}
+  label{display:block;font-size:13px;font-weight:600;margin:12px 0 4px}
+  input,select{width:100%;padding:10px;border:1.5px solid #111212;font-size:14px;background:#fff}
+  .row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  .row3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px}
+  button{background:#F5C518;border:1.5px solid #111212;padding:11px 16px;font-weight:700;cursor:pointer;font-size:14px}
+  button.ghost{background:#fff}
+  .devices{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px}
+  .device{border:1.5px solid #111212;background:#fff;padding:12px;min-height:180px}
+  .device .top{display:flex;justify-content:space-between;font-size:12px;color:#666}
+  .device h3{margin:8px 0 6px;font-size:14px}
+  .bar{height:8px;background:#eee;border:1px solid #111212;margin:8px 0}
+  .bar i{display:block;height:100%;background:#F5C518;width:0%}
+  .step{font-size:13px;margin:4px 0}
+  .log{font-family:ui-monospace,monospace;font-size:12px;background:#111212;color:#c8f5c8;padding:12px;max-height:260px;overflow:auto;white-space:pre-wrap}
+  .muted{color:#666;font-size:12px}
+  .pill{display:inline-block;background:#111212;color:#fff;padding:2px 8px;font-size:11px}
+  @media(max-width:640px){.row,.row3{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header><h1>Search Behaviour Lab</h1><p>Keyword + engine + schedule — visual demo. Each virtual device is a fresh browser session.</p></header>
+<div class="banner">⚠️ Research experiment only — this repository will be deleted entirely on Monday 7 December 2026. See DISCLAIMER.md. No tool is 100% undetectable by Google or any search engine.</div>
+<main>
+  <div class="card">
+    <h2>Start a visual run</h2>
+    <p class="muted">This GitHub Pages page is a <b>visual demo</b> — it simulates the sessions in your browser so reviewers can see what the system does. GitHub Pages is static hosting and cannot run the real Playwright browser engine. The real engine runs locally with <code>npm start</code> — see the repo README. The demo below mirrors the real steps exactly: navigate → scroll → click a result → dwell → return → close.</p>
+    <label>Keyword</label>
+    <input id="keyword" value="best software developer in Nigeria">
+    <div class="row">
+      <div><label>Search engine</label>
+        <select id="engine"><option value="google">Google</option><option value="bing">Bing</option><option value="duckduckgo">DuckDuckGo</option><option value="brave">Brave Search</option><option value="yahoo">Yahoo</option></select></div>
+      <div><label>Times per day</label><input id="timesPerDay" type="number" min="1" max="500" value="10"><div class="muted">Demo runs one cycle now; the schedule lives in the local server.</div></div>
+    </div>
+    <div class="row3">
+      <div><label>Virtual devices at once</label><input id="concurrency" type="number" min="1" max="5" value="3"></div>
+      <div><label>Dwell (sec, demo)</label><input id="dwell" type="number" min="5" max="90" value="20"></div>
+      <div><label>Apparent location</label><select id="loc"><option>Auto — different per device</option><option>Lagos, NG</option><option>London, GB</option><option>New York, US</option><option>Berlin, DE</option></select></div>
+    </div>
+    <p><button id="startBtn">▶ Run demo cycle</button> <button class="ghost" id="stopBtn">Stop</button> <span class="pill" id="status">IDLE</span></p>
+    <p class="muted">Runs so far this demo: <b id="count">0</b> · Scheduled rate: <b id="rate">10/day ≈ every 2h 24m</b></p>
+  </div>
+
+  <div class="card"><h2>Live view — virtual devices</h2><div class="devices" id="devices"><p class="muted">Press “Run demo cycle” to spawn virtual devices. Each card is one fresh session — its own fingerprint, viewport, and location.</p></div></div>
+
+  <div class="card"><h2>Run log</h2><div class="log" id="log">Ready.\n</div></div>
+
+  <div class="card"><h2>How the real version works</h2>
+    <p class="muted">Local server: <code>npm install && npx playwright install chromium && npm start</code> → <code>http://localhost:3000</code>. Jobs are stored in <code>data/jobs.json</code>, the scheduler runs them N times a day with ±20% jitter, and every run is a fresh Playwright Chromium context with a random user-agent, viewport, locale, timezone, and your own proxy per instance.</p>
+    <p><a href="https://github.com/">View the code on GitHub</a> · <a href="../DISCLAIMER.md">Disclaimer</a> · <a href="../README.md">README</a></p>
+  </div>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const rand=(a,b)=>Math.floor(Math.random()*(b-a+1))+a;
+const pick=a=>a[Math.floor(Math.random()*a.length)];
+const UAS=['Chrome 131 · Windows 10','Chrome 131 · macOS','Firefox 133 · Windows 10','Chrome 131 · Linux','Safari 18 · macOS'];
+const VPS=['1366×768','1440×900','1920×1080','1536×864'];
+const LOCS=[['Lagos, NG','Africa/Lagos'],['London, GB','Europe/London'],['New York, US','America/New_York'],['Toronto, CA','America/Toronto'],['Berlin, DE','Europe/Berlin']];
+let running=false, total=0;
+function log(m){ $('log').textContent += new Date().toLocaleTimeString()+'  '+m+'\n'; $('log').scrollTop=$('log').scrollHeight; }
+function rateText(n){ const mins=Math.round(1440/n); return n+'/day ≈ every '+(mins>=60? Math.floor(mins/60)+'h '+(mins%60)+'m' : mins+'m'); }
+$('timesPerDay').addEventListener('input',e=>{ $('rate').textContent=rateText(+e.target.value||1); });
+async function runDevice(i, keyword, engine){
+  const [loc,tz]=pick(LOCS);
+  const el=document.createElement('div'); el.className='device';
+  el.innerHTML=`<div class="top"><span>DEVICE ${i+1} · ${loc}</span><span>${tz}</span></div><h3>${keyword}</h3><div class="muted">${pick(UAS)} · ${pick(VPS)}</div><div class="bar"><i></i></div><div class="step">Starting fresh browser…</div>`;
+  $('devices').appendChild(el);
+  const bar=el.querySelector('.bar i'), step=el.querySelector('.step');
+  const steps=[
+    [15,'Navigating to '+engine+'…'],
+    [35,'Reading results page, scrolling…'],
+    [55,'Clicking a result…'],
+    [80,'On page — dwelling & scrolling…'],
+    [95,'Returning to results…'],
+    [100,'Session closed. Fresh profile discarded.'],
+  ];
+  const dwellSec=+$('dwell').value||20;
+  log(`Device ${i+1} [${loc}] — fresh context, ${engine} search for "${keyword}"`);
+  for(const [pct,txt] of steps){
+    if(!running) return;
+    bar.style.width=pct+'%'; step.textContent=txt;
+    log(`Device ${i+1}: ${txt}`);
+    await sleep(txt.includes('dwelling') ? Math.min(dwellSec,12)*1000/3 : rand(900,2200));
+  }
+  total++; $('count').textContent=total;
+}
+$('startBtn').addEventListener('click', async ()=>{
+  if(running) return; running=true; $('status').textContent='RUNNING'; $('devices').innerHTML='';
+  const kw=$('keyword').value.trim()||'keyword', eng=$('engine').value, n=Math.max(1,Math.min(5,+$('concurrency').value||1));
+  log(`Cycle started — "${kw}" on ${eng}, ${n} device(s), ${$('timesPerDay').value}x/day scheduled`);
+  await Promise.all(Array.from({length:n},(_,i)=>runDevice(i,kw,eng)));
+  if(running){ $('status').textContent='IDLE'; log('Cycle complete. Next cycle per schedule.'); }
+  running=false;
+});
+$('stopBtn').addEventListener('click', ()=>{ running=false; $('status').textContent='STOPPED'; log('Stopped by reviewer.'); });
+</script>
+</body>
+</html>
