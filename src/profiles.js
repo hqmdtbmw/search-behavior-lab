@@ -27,8 +27,12 @@ const PROFILES = [
     languages: ['en-US', 'en'],
   },
   {
-    id: 'mac-safari-toronto',
-    userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.2 Safari/605.1.15',
+    // v3.2 fix: the old 'mac-safari-toronto' profile claimed to be
+    // Safari (Version/18.2, WebKit 605.1.15) while the browser is
+    // Chromium — engine and UA disagreed, a classic incoherence flag.
+    // Chromium can only plausibly be Chrome (or Edge). Safari is gone.
+    id: 'mac-chrome-toronto',
+    userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
     platform: 'MacIntel', locale: 'en-CA', timezoneId: 'America/Toronto',
     viewport: { width: 1536, height: 864 }, deviceScaleFactor: 2,
     languages: ['en-CA', 'en'],
