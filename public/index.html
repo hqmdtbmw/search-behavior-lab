@@ -51,14 +51,41 @@
   .ok{color:#0a7a2f;font-weight:700} .err{color:#b00;font-weight:700}
   button.small{background:#fff;border:1.5px solid #111212;padding:6px 12px;cursor:pointer;font-size:13px;margin-right:6px}
   button.small:hover{background:#F5C518}
+  .top{justify-content:flex-end}
+  .topright{display:flex;align-items:center;gap:18px;font-size:13px}
+  .topright a{color:#111212;text-decoration:none}
+  .topright a:hover{text-decoration:underline}
+  .avatar{width:32px;height:32px;border-radius:50%;background:#2e7d32;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:15px}
+  .grid-btn{border:0;background:transparent;font-size:19px;cursor:pointer;padding:4px}
+  .menu{position:absolute;top:56px;right:16px;background:#fff;border:1.5px solid #111212;padding:6px 0;display:none;z-index:20;box-shadow:0 2px 10px rgba(0,0,0,.15);min-width:180px}
+  .menu.open{display:block}
+  .menu a{display:block;padding:9px 18px;font-size:14px;color:#111212;text-decoration:none}
+  .menu a:hover{background:#f6f6f3}
+  .offered{font-size:13px;color:#666;margin-top:26px}
+  .offered button{border:0;background:none;padding:0;font-size:13px;font-weight:400;color:#1a0dab;cursor:pointer;text-decoration:underline}
+  .loc{border-top:1px solid #eee;padding:14px 20px;font-size:14px;color:#111212;max-width:960px;margin:0 auto}
+  .foot{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;border-top:1px solid #eee;padding:14px 20px;font-size:14px;max-width:960px;margin:0 auto}
+  .foot a{color:#111212;text-decoration:none;margin-right:18px}
+  .foot a:hover{text-decoration:underline}
+  .foot-mid{color:#666}
   footer{max-width:960px;margin:0 auto;padding:0 20px 40px;font-size:12px;color:#666}
   @media(max-width:640px){.row{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
 <div class="top">
-  <div class="brand">Search Behaviour <span>Lab</span></div>
-  <button class="icon-btn" id="gearBtn" title="Settings" aria-label="Settings">⚙</button>
+  <div class="topright">
+    <a href="https://github.com/hqmdtbmw/search-behavior-lab">Repo</a>
+    <a href="https://github.com/hqmdtbmw/search-behavior-lab/blob/main/README.md">README</a>
+    <button class="grid-btn" id="gridBtn" title="Lab menu" aria-label="Lab menu">▦</button>
+    <span class="avatar" title="Daniel">D</span>
+  </div>
+</div>
+<div class="menu" id="menu">
+  <a href="https://github.com/hqmdtbmw/search-behavior-lab">Repo — the code</a>
+  <a href="https://github.com/hqmdtbmw/search-behavior-lab/blob/main/README.md">README — how it works</a>
+  <a href="https://github.com/hqmdtbmw/search-behavior-lab/blob/main/DISCLAIMER.md">Disclaimer</a>
+  <a href="#" id="menuSettings">Settings</a>
 </div>
 
 <div class="hero">
@@ -74,6 +101,7 @@
       <button type="button" id="runNowBtn">Run now</button>
     </div>
     <div class="plan" id="plan">—</div>
+    <p class="offered">Lab offered in: <button type="button" data-engine="google">Google</button> · <button type="button" data-engine="bing">Bing</button> · <button type="button" data-engine="duckduckgo">DuckDuckGo</button> · <button type="button" data-engine="brave">Brave</button> · <button type="button" data-engine="yahoo">Yahoo</button></p>
   </form>
 </div>
 
@@ -133,14 +161,24 @@
   <h2>Recent runs</h2><div id="runs">Loading…</div>
 </main>
 <footer>Research experiment only — this lab will be deleted entirely on Monday 7 December 2026. It proves the mechanism (a real browser types, scrolls, clicks, dwells, and Google answers) and logs exactly how Google detects it. See “Honest scope” in the README.</footer>
+<div class="loc">Nigeria</div>
+<div class="foot">
+  <div><a href="https://github.com/hqmdtbmw/search-behavior-lab/blob/main/README.md">About</a><a href="https://github.com/hqmdtbmw/search-behavior-lab/blob/main/README.md">How it works</a><a href="#devices">Devices</a></div>
+  <div class="foot-mid">Persistent devices that build their own online profile</div>
+  <div><a href="https://github.com/hqmdtbmw/search-behavior-lab/blob/main/DISCLAIMER.md">Privacy</a><a href="https://github.com/hqmdtbmw/search-behavior-lab/blob/main/README.md">Terms</a><a href="#" id="footSettings">Settings</a></div>
+</div>
 
 <script>
 const $=id=>document.getElementById(id);
 const sheet=$('sheet');
 function openSheet(){ sheet.classList.add('open'); }
 function closeSheet(){ sheet.classList.remove('open'); updatePlan(); }
-$('gearBtn').addEventListener('click', openSheet);
 $('gearBtn2').addEventListener('click', openSheet);
+$('menuSettings').addEventListener('click', e=>{ e.preventDefault(); $('menu').classList.remove('open'); openSheet(); });
+$('footSettings').addEventListener('click', e=>{ e.preventDefault(); openSheet(); });
+$('gridBtn').addEventListener('click', ()=>$('menu').classList.toggle('open'));
+document.querySelectorAll('.offered button').forEach(b=>b.addEventListener('click', ()=>{ $('engine').value=b.dataset.engine; updatePlan(); }));
+document.addEventListener('click', e=>{ if(!$('menu').contains(e.target) && e.target.id!=='gridBtn') $('menu').classList.remove('open'); });
 $('closeSheet').addEventListener('click', closeSheet);
 $('saveSettings').addEventListener('click', closeSheet);
 sheet.addEventListener('click', e=>{ if(e.target===sheet) closeSheet(); });
