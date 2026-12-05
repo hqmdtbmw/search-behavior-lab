@@ -1,4 +1,10 @@
-// simulator.js v2 — research-grade session (see research report).
+// simulator.js v3 — research-grade session (see research report).
+// v3 fixes: page.evaluateOnNewDocument does not exist in Playwright
+// (that is a Puppeteer API) — every v2 real run errored in ~2s before
+// ever reaching Google. v3 removes it, types the keyword into the
+// engine's real search box like a person, and captures proof:
+// SERP screenshot + title + top results + HTTP status + DOM check,
+// so a reviewer can see, from Google itself, that a real session ran.
 // Coherence beats randomisation: one profile per session, stable inside
 // it, varied between sessions. Real Chromium gives real TLS/HTTP2.
 // Stealth init-script patches are table stakes only — the README and
@@ -6,9 +12,14 @@
 // Detection is LOGGED, never solved: on CAPTCHA / sorry / 429 / empty
 // DOM the session stops, logs the event, and backs off.
 
+const fs = require('fs');
+const path = require('path');
 const { chromium } = require('playwright');
 const { pickProfile } = require('./profiles');
-const { sleep, rand, bezierMove, humanScroll } = require('./human');
+const { sleep, rand, bezierMove, humanScroll, humanType } = require('./human');
+
+const PROOF_DIR = path.join(__dirname, '..', 'data', 'proof');
+fs.mkdirSync(PROOF_DIR, { recursive: true });
 
 const ENGINES = {
   google: {
@@ -68,7 +79,8 @@ async function runSearchSession(opts) {
   const startedAt = new Date().toISOString();
   const profile = pickProfile();
   const fingerprint = { profileId: profile.id, userAgent: profile.userAgent, viewport: profile.viewport, locale: profile.locale, timezoneId: profile.timezoneId, proxy: proxy || null };
-  const log = { keyword, engine, startedAt, fingerprint, steps: [], detection_event: 'none', dom_validated: false, result_count: 0 };
+  const runId = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+  const log = { keyword, engine, startedAt, runId, fingerprint, steps: [], detection_event: 'none', dom_validated: false, result_count: 0, typed: false, serp_title: null, top_results: [], proof_serp: null, proof_destination: null };
   let browser = null;
 
   try {
@@ -79,7 +91,30 @@ async function runSearchSession(opts) {
     }
     if (proxy) proxyCounts.set(proxy, (proxyCounts.get(proxy) || 0) + 1);
 
-    browser = await chromium.launch({ headless, args: ['--disable-blink-features=AutomationControlled'] });
+    // Network: Chromium does NOT read the shell's HTTP_PROXY env vars,
+    // so in sandboxed/egress-proxy environments it fails with
+    // ERR_TUNNEL_CONNECTION_FAILED and never reaches Google. Pass the
+    // environment proxy to the browser launch when the user supplied
+    // no per-instance proxy; on a normal machine this env var is
+    // unset and the browser goes direct. The proxy URL (which may
+    // contain credentials) is never logged.
+    const envProxy = process.env.HTTPS_PROXY || process.env.HTTP_PROXY || null;
+    // Playwright wants proxy auth as separate username/password fields,
+    // not embedded in the server URL — embedded auth is what made the
+    // first attempt still fail with ERR_TUNNEL_CONNECTION_FAILED.
+    let launchProxy = null;
+    if (envProxy && !proxy) {
+      try {
+        const u = new URL(envProxy);
+        launchProxy = { server: `${u.protocol}//${u.host}`, ...(u.username ? { username: decodeURIComponent(u.username) } : {}), ...(u.password ? { password: decodeURIComponent(u.password) } : {}) };
+      } catch { launchProxy = { server: envProxy }; }
+    }
+    browser = await chromium.launch({
+      headless,
+      args: ['--disable-blink-features=AutomationControlled'],
+      ...(launchProxy ? { proxy: launchProxy } : {}),
+    });
+    log.network = proxy ? 'user proxy' : (envProxy ? 'environment egress proxy' : 'direct');
     const context = await browser.newContext({
       userAgent: profile.userAgent, viewport: profile.viewport,
       deviceScaleFactor: profile.deviceScaleFactor,
@@ -87,18 +122,39 @@ async function runSearchSession(opts) {
       ...(proxy ? { proxy: { server: proxy } } : {}),
     });
     // Stealth init script — table stakes only, see README.
-    await context.addInitScript(() => {
+    // Playwright's addInitScript(script, arg) is the correct API;
+    // page.evaluateOnNewDocument is Puppeteer-only and crashed v2.
+    await context.addInitScript((platform) => {
+      window.__profilePlatform = platform;
       Object.defineProperty(navigator, 'webdriver', { get: () => undefined });
       Object.defineProperty(navigator, 'platform', { get: () => window.__profilePlatform || 'Win32' });
       if (!window.chrome) window.chrome = { runtime: {}, app: {}, csi: () => {}, loadTimes: () => ({}) };
-    });
+    }, profile.platform);
     const page = await context.newPage();
-    await page.evaluateOnNewDocument((platform) => { window.__profilePlatform = platform; }, profile.platform);
 
-    const url = ENGINES[engine].search(keyword);
-    log.steps.push(`navigate ${url}`);
-    const resp = await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 30000 });
+    // Real-person flow: open the engine home page, click the search
+    // box, type the keyword character-by-character (Gaussian timing,
+    // pauses, occasional mistype+backspace — see human.js), press
+    // Enter. Only if the box cannot be found do we fall back to a
+    // direct search URL, and that fallback is logged as such.
+    const t0 = Date.now();
+    let resp = await page.goto(ENGINES[engine].home, { waitUntil: 'domcontentloaded', timeout: 30000 });
     log.http_status = resp ? resp.status() : null;
+    log.steps.push(`opened ${ENGINES[engine].home} (HTTP ${log.http_status})`);
+    await sleep(rand(1200, 2800));
+    const input = page.locator(ENGINES[engine].input).first();
+    if (await input.count()) {
+      await humanType(page, ENGINES[engine].input, keyword);
+      log.typed = true;
+      log.steps.push(`typed "${keyword}" into the search box (${Date.now() - t0}ms, human typing)`);
+      await page.keyboard.press('Enter');
+      await page.waitForSelector(ENGINES[engine].selector, { timeout: 30000 }).catch(() => {});
+    } else {
+      const url = ENGINES[engine].search(keyword);
+      log.steps.push(`search box not found — fallback: direct navigate ${url}`);
+      resp = await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 30000 });
+      log.http_status = resp ? resp.status() : null;
+    }
     if (resp && resp.status() === 429) { log.detection_event = 'http_429'; log.status = 'blocked'; log.steps.push('HTTP 429 — honour Retry-After, back off, do not hammer'); }
     await sleep(rand(1800, 4200));
 
@@ -106,11 +162,20 @@ async function runSearchSession(opts) {
     log.detection_event = await detect(page, engine, html);
     if (log.detection_event !== 'none') {
       log.status = 'blocked'; log.steps.push(`detection event: ${log.detection_event} — stopping, logging, backing off (never solving CAPTCHAs)`);
+      const shot = path.join(PROOF_DIR, `${runId}-blocked.png`);
+      await page.screenshot({ path: shot }).catch(() => {});
+      log.proof_serp = `/proof/${path.basename(shot)}`;
       log.finishedAt = new Date().toISOString(); await context.close(); return log;
     }
     log.dom_validated = true;
+    log.serp_title = await page.title().catch(() => null);
     log.result_count = await page.locator('a[href^="http"]').count().catch(() => 0);
-    log.steps.push(`DOM validated (${ENGINES[engine].selector} present), ${log.result_count} links`);
+    log.steps.push(`DOM validated (${ENGINES[engine].selector} present), ${log.result_count} links, page title: "${log.serp_title}"`);
+    // Top 3 real results, from Google itself — the proof a reviewer checks.
+    log.top_results = await page.locator(ENGINES[engine].selector + ' a[href^="http"]').evaluateAll((els) => els.slice(0, 3).map((a) => ({ text: (a.textContent || '').trim().slice(0, 120), href: a.href }))).catch(() => []);
+    const serpShot = path.join(PROOF_DIR, `${runId}-serp.png`);
+    await page.screenshot({ path: serpShot }).catch(() => {});
+    log.proof_serp = `/proof/${path.basename(serpShot)}`;
 
     await humanScroll(page);
     log.steps.push('scrolled results page (jittered, multi-step)');
@@ -130,12 +195,18 @@ async function runSearchSession(opts) {
         while (Date.now() - t0 < dwellMs) { await humanScroll(page, 1); await sleep(rand(800, 2500)); }
         dwellSec = Math.round((Date.now() - t0) / 1000);
         log.steps.push(`dwelled ${dwellSec}s on destination, scrolling`);
+        log.destination_title = await page.title().catch(() => null);
+        const destShot = path.join(PROOF_DIR, `${runId}-destination.png`);
+        await page.screenshot({ path: destShot }).catch(() => {});
+        log.proof_destination = `/proof/${path.basename(destShot)}`;
         await page.goBack({ waitUntil: 'domcontentloaded' }).catch(() => {});
         await sleep(rand(1000, 3000));
       }
     }
     await context.close();
-    log.finishedAt = new Date().toISOString(); log.clickedUrl = clickedUrl; log.dwellSec = dwellSec; log.status = 'ok';
+    log.finishedAt = new Date().toISOString();
+    log.session_seconds = Math.round((new Date(log.finishedAt) - new Date(startedAt)) / 1000);
+    log.clickedUrl = clickedUrl; log.dwellSec = dwellSec; log.status = 'ok';
     return log;
   } catch (err) {
     log.finishedAt = new Date().toISOString(); log.status = 'error'; log.error = String(err && err.message || err); return log;
