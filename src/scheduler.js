@@ -5,7 +5,8 @@
 // Circuit breaker: if CAPTCHA/block rate for a job exceeds 5% in a
 // run, pause that job and require review before resuming.
 
-const { runSearchSession } = require('./simulator');
+const { runSearchSession, runDeviceSession } = require('./simulator');
+const { createDevices, readDevices } = require('./devices');
 
 function intervalFor(timesPerDay) {
   return Math.floor((24 * 60 * 60 * 1000) / Math.max(1, timesPerDay));
@@ -35,10 +36,27 @@ class JobScheduler {
           await this.onRun(job, { status: 'circuit_breaker', detection_event: 'circuit_breaker', startedAt: new Date().toISOString(), finishedAt: new Date().toISOString(), steps: [`Circuit breaker: blocked rate ${(stats.blocked / stats.total * 100).toFixed(1)}% > 5% — job paused for review`] }).catch(() => {});
           this.timers.delete(job.id); return;
         }
-        const sessions = Array.from({ length: job.concurrency || 1 }, (_, i) => {
-          const proxy = job.proxies && job.proxies.length ? job.proxies[i % job.proxies.length] : undefined;
-          return runSearchSession({ keyword: job.keyword, engine: job.engine, proxy, minDwellSec: job.minDwellSec || 25, maxDwellSec: job.maxDwellSec || 90, clickResult: job.clickResult !== false, headless: job.headless !== false });
-        });
+        // v4: if the job uses persistent devices, each run is a device
+        // session — the device picks its own keywords (target sometimes,
+        // interests mostly) and its storage persists between runs.
+        // Devices are created on first use, one per concurrency slot,
+        // and reused forever after (same fingerprint, same egress,
+        // same browser folder — a returning person, not a new one).
+        let sessions;
+        if (job.useDevices) {
+          let devices = readDevices();
+          if (devices.length < (job.concurrency || 1)) {
+            const made = createDevices((job.concurrency || 1) - devices.length, { proxies: job.proxies || [] });
+            devices = devices.concat(made);
+          }
+          sessions = devices.slice(0, job.concurrency || 1).map((device) =>
+            runDeviceSession({ device, engine: job.engine, targetKeywords: job.keywords || [job.keyword], targetRatio: job.targetRatio ?? 0.25, minDwellSec: job.minDwellSec || 25, maxDwellSec: job.maxDwellSec || 90, headless: job.headless !== false }));
+        } else {
+          sessions = Array.from({ length: job.concurrency || 1 }, (_, i) => {
+            const proxy = job.proxies && job.proxies.length ? job.proxies[i % job.proxies.length] : undefined;
+            return runSearchSession({ keyword: job.keyword, engine: job.engine, proxy, minDwellSec: job.minDwellSec || 25, maxDwellSec: job.maxDwellSec || 90, clickResult: job.clickResult !== false, headless: job.headless !== false });
+          });
+        }
         const results = await Promise.all(sessions);
         for (const r of results) {
           stats.total += 1; if (r.status === 'blocked' || r.detection_event !== 'none') stats.blocked += 1;
