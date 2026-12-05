@@ -74,15 +74,25 @@ app.post('/api/jobs', (req, res) => {
   if (!ENGINES[engine]) return res.status(400).json({ error: `unknown engine: ${engine}` });
   if (timesPerDay < 1 || timesPerDay > 500) return res.status(400).json({ error: 'timesPerDay must be 1–500' });
 
+  const concurrencyClamped = Math.max(1, Math.min(20, Number(concurrency) || 1));
+  const proxyList = Array.isArray(proxies) ? proxies.filter(Boolean) : [];
+  // Network rule: devices are only on different networks if they have
+  // different egresses. Same Wi-Fi = same public IP = same network,
+  // however different the fingerprints are. Warn loudly instead of
+  // letting a multi-device job pretend otherwise.
+  const networkWarning = concurrencyClamped > 1 && proxyList.length < concurrencyClamped
+    ? `SAME-NETWORK RISK: ${concurrencyClamped} devices but only ${proxyList.length} distinct prox${proxyList.length === 1 ? 'y' : 'ies'} — devices without their own proxy share this machine's Wi-Fi / public IP, so Google sees them as one network. Supply ${concurrencyClamped} distinct proxies (one per device) for real network separation.`
+    : null;
   const job = {
     id: crypto.randomUUID(),
     keyword: keyword.trim(),
     engine, timesPerDay: Number(timesPerDay),
-    concurrency: Math.max(1, Math.min(20, Number(concurrency) || 1)),
+    concurrency: concurrencyClamped,
     minDwellSec: Number(minDwellSec) || 25,
     maxDwellSec: Number(maxDwellSec) || 90,
-    proxies: Array.isArray(proxies) ? proxies.filter(Boolean) : [],
+    proxies: proxyList,
     clickResult: clickResult !== false,
+    networkWarning,
     enabled: true,
     createdAt: new Date().toISOString(),
   };
