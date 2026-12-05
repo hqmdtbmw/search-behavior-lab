@@ -32,25 +32,49 @@
 </head>
 <body>
 <header><h1>Search Behaviour Lab</h1><p>Keyword + engine + schedule — visual demo. Each virtual device is a fresh browser session.</p></header>
-<div class="banner">⚠️ Research experiment only — this repository will be deleted entirely on Monday 7 December 2026. See DISCLAIMER.md. No tool is 100% undetectable by Google or any search engine.</div>
+<div class="banner">⚠️ Research experiment only — this repository will be deleted entirely on Monday 7 December 2026. See DISCLAIMER.md. No tool is 100% undetectable by Google or any search engine, and no number of simulated sessions from one machine can make a keyword #1 on Google globally or “trending” — Google Trends / ranking needs massive, distinct, real search volume plus news and other signals. See “The honest limit” below.</div>
 <main>
   <div class="card">
     <h2>Start a visual run</h2>
-    <p class="muted">This GitHub Pages page is a <b>visual demo</b> — it simulates the sessions in your browser so reviewers can see what the system does. GitHub Pages is static hosting and cannot run the real Playwright browser engine. The real engine runs locally with <code>npm start</code> — see the repo README. The demo below mirrors the real steps exactly: navigate → scroll → click a result → dwell → return → close.</p>
+    <p class="muted">This GitHub Pages page is a <b>visual demo</b> — it simulates the sessions in your browser so reviewers can see what the system does. GitHub Pages is static hosting and cannot run the real Playwright browser engine. The real engine runs locally with <code>npm start</code> — see the repo README. The demo below mirrors the real steps exactly: open engine → type in the real search box → scroll → click a result → dwell → return → close. Every number below auto-updates: change devices, times-per-day, dwell or interval and the whole plan recalculates instantly.</p>
     <label>Keyword</label>
     <input id="keyword" value="best software developer in Nigeria">
     <div class="row">
       <div><label>Search engine</label>
         <select id="engine"><option value="google">Google</option><option value="bing">Bing</option><option value="duckduckgo">DuckDuckGo</option><option value="brave">Brave Search</option><option value="yahoo">Yahoo</option></select></div>
-      <div><label>Times per day</label><input id="timesPerDay" type="number" min="1" max="500" value="10"><div class="muted">Demo runs one cycle now; the schedule lives in the local server.</div></div>
+      <div><label>Times per day — per device</label><input id="timesPerDay" type="number" min="1" max="500" value="10"><div class="muted" id="intervalHint">10/day = one search every ~2h 24m per device.</div></div>
     </div>
     <div class="row3">
-      <div><label>Virtual devices at once</label><input id="concurrency" type="number" min="1" max="5" value="3"></div>
-      <div><label>Dwell (sec, demo)</label><input id="dwell" type="number" min="5" max="90" value="20"></div>
+      <div><label>Virtual devices at once (1–20)</label><input id="concurrency" type="number" min="1" max="20" value="3"></div>
+      <div><label>Min dwell (sec)</label><input id="minDwell" type="number" min="5" max="300" value="25"></div>
+      <div><label>Max dwell (sec)</label><input id="maxDwell" type="number" min="10" max="600" value="90"></div>
+    </div>
+    <div class="row">
+      <div><label>Interval between searches</label>
+        <select id="intervalMode"><option value="auto">Auto — from times-per-day (±20% jitter)</option><option value="30s">Every 30 seconds</option><option value="2m">Every 2 minutes</option><option value="30m">Every 30 minutes</option><option value="2h">Every 2 hours</option></select>
+        <div class="muted">Pick a fixed interval and times-per-day updates to match it; pick Auto and the interval follows times-per-day.</div></div>
       <div><label>Apparent location</label><select id="loc"><option>Auto — different per device</option><option>Lagos, NG</option><option>London, GB</option><option>New York, US</option><option>Berlin, DE</option></select></div>
+    </div>
+    <div class="card" style="margin:12px 0 0;background:#f6f6f3">
+      <b>Auto-updating plan</b>
+      <div class="muted" id="plan">—</div>
     </div>
     <p><button id="startBtn">▶ Run demo cycle</button> <button class="ghost" id="stopBtn">Stop</button> <span class="pill" id="status">IDLE</span></p>
     <p class="muted">Runs so far this demo: <b id="count">0</b> · Scheduled rate: <b id="rate">10/day ≈ every 2h 24m</b></p>
+  </div>
+
+  <div class="card"><h2>How reviewers know it is real — from Google itself</h2>
+    <p class="muted">A demo animation proves nothing on its own. The real engine proves a session by what Google returns, and every run saves it:</p>
+    <p class="muted">1. <b>HTTP status</b> from google.com (200, or 429 / sorry-page if blocked — blocked is logged, never hidden).<br>
+    2. <b>Page title</b> of the results page, e.g. “best software developer in Nigeria - Google Search”.<br>
+    3. <b>Top 3 real results</b> — their exact text and links, read from the live SERP DOM (<code>#search</code> present).<br>
+    4. <b>SERP screenshot</b> and <b>destination screenshot</b> saved under <code>data/proof/</code> and linked from the dashboard run log.<br>
+    5. <b>Session record:</b> typed (not just a URL jump), fingerprint, viewport, locale, timezone, dwell seconds, session length, detection event.<br>
+    Run it yourself: <code>npm run selftest</code> — one real session, short dwell, prints the whole record and the proof file paths. On a normal machine it goes direct to Google; in a sandboxed VM with an egress proxy, Chromium may not be able to reach the internet at all — the self-test says so plainly instead of pretending it worked.</p>
+  </div>
+
+  <div class="card"><h2>The honest limit — trending / #1 globally</h2>
+    <p class="muted">Google Trends and “#1 globally” are not a counter you can fill from one machine. They are driven by <b>massive numbers of distinct, real people</b> searching at the same time, plus news coverage, clicks from many different networks and locations, and history. 20 devices × 500 searches a day = 10,000 searches a day — that is a rounding error against billions of daily searches, and searches that share one IP / network, one timing pattern or one fingerprint pool are correlated and discounted or flagged by Google, not counted as 10,000 independent people. So this lab can honestly prove <b>the mechanism</b> — a real browser can open Google, type, scroll, click and dwell, and Google returns a real results page — but it cannot honestly prove, or deliver, making a keyword trend or rank #1 from a single machine. Any reviewer who is told otherwise is being sold a toy. The lab is useful to the government/agency exactly as a <b>detector's test rig</b>: run it, watch what Google does (200, 429, sorry page, CAPTCHA), and learn how such traffic is spotted.</p>
   </div>
 
   <div class="card"><h2>Live view — virtual devices</h2><div class="devices" id="devices"><p class="muted">Press “Run demo cycle” to spawn virtual devices. Each card is one fresh session — its own fingerprint, viewport, and location.</p></div></div>
@@ -72,8 +96,27 @@ const VPS=['1366×768','1440×900','1920×1080','1536×864'];
 const LOCS=[['Lagos, NG','Africa/Lagos'],['London, GB','Europe/London'],['New York, US','America/New_York'],['Toronto, CA','America/Toronto'],['Berlin, DE','Europe/Berlin']];
 let running=false, total=0;
 function log(m){ $('log').textContent += new Date().toLocaleTimeString()+'  '+m+'\n'; $('log').scrollTop=$('log').scrollHeight; }
+function fmtInterval(ms){ const m=Math.round(ms/60000); if(m<1) return Math.round(ms/1000)+'s'; return m>=60 ? Math.floor(m/60)+'h '+(m%60)+'m' : m+'m'; }
 function rateText(n){ const mins=Math.round(1440/n); return n+'/day ≈ every '+(mins>=60? Math.floor(mins/60)+'h '+(mins%60)+'m' : mins+'m'); }
-$('timesPerDay').addEventListener('input',e=>{ $('rate').textContent=rateText(+e.target.value||1); });
+function updatePlan(){
+  const times=Math.max(1,+$('timesPerDay').value||1), dev=Math.max(1,Math.min(20,+$('concurrency').value||1));
+  const minD=Math.max(1,+$('minDwell').value||25), maxD=Math.max(minD,+$('maxDwell').value||90);
+  const avg=Math.round((minD+maxD)/2);
+  const mode=$('intervalMode').value;
+  let intervalMs = mode==='auto' ? Math.floor(86400000/times) : { '30s':30000, '2m':120000, '30m':1800000, '2h':7200000 }[mode];
+  if(mode!=='auto'){ const implied=Math.max(1,Math.round(86400000/intervalMs)); if(+$('timesPerDay').value!==implied){ $('timesPerDay').value=implied; } }
+  const tpd = Math.max(1,+$('timesPerDay').value||1);
+  $('rate').textContent=rateText(tpd);
+  $('intervalHint').textContent = tpd+'/day = one search every ~'+fmtInterval(intervalMs)+' per device (±20% jitter).';
+  $('plan').textContent =
+    `Per device: ${tpd} searches/day, every ~${fmtInterval(intervalMs)} (±20% jitter) · ` +
+    `${dev} device(s) → ${tpd*dev} total searches/day (${Math.round(tpd*dev/24*10)/10}/hour) · ` +
+    `session: type in the real search box + scroll + click + dwell ${minD}–${maxD}s (avg ${avg}s) · total dwell ~${Math.round(tpd*dev*avg/60)} min/day · ` +
+    `at 20 devices × 500/day = 10,000 searches/day — still a rounding error against billions of real Google searches (see “The honest limit”).`;
+}
+['timesPerDay','concurrency','minDwell','maxDwell','intervalMode'].forEach(id=>$(id).addEventListener('input',updatePlan));
+$('intervalMode').addEventListener('change',updatePlan);
+updatePlan();
 async function runDevice(i, keyword, engine){
   const [loc,tz]=pick(LOCS);
   const el=document.createElement('div'); el.className='device';
@@ -88,7 +131,7 @@ async function runDevice(i, keyword, engine){
     [95,'Returning to results…'],
     [100,'Session closed. Fresh profile discarded.'],
   ];
-  const dwellSec=+$('dwell').value||20;
+  const dwellSec=Math.round((+$('minDwell').value + +$('maxDwell').value)/2)||20;
   log(`Device ${i+1} [${loc}] — fresh context, ${engine} search for "${keyword}"`);
   for(const [pct,txt] of steps){
     if(!running) return;
@@ -100,7 +143,7 @@ async function runDevice(i, keyword, engine){
 }
 $('startBtn').addEventListener('click', async ()=>{
   if(running) return; running=true; $('status').textContent='RUNNING'; $('devices').innerHTML='';
-  const kw=$('keyword').value.trim()||'keyword', eng=$('engine').value, n=Math.max(1,Math.min(5,+$('concurrency').value||1));
+  const kw=$('keyword').value.trim()||'keyword', eng=$('engine').value, n=Math.max(1,Math.min(20,+$('concurrency').value||1));
   log(`Cycle started — "${kw}" on ${eng}, ${n} device(s), ${$('timesPerDay').value}x/day scheduled`);
   await Promise.all(Array.from({length:n},(_,i)=>runDevice(i,kw,eng)));
   if(running){ $('status').textContent='IDLE'; log('Cycle complete. Next cycle per schedule.'); }
