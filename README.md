@@ -1,11 +1,13 @@
 # Search Behaviour Lab
 
 > **Disclaimer — research experiment only, temporary.**
-> This repository will be **deleted entirely on Monday 7 December 2026**, two days after sharing, per agreement. Do not fork, mirror, or reuse it for live ranking manipulation. See `DISCLAIMER.md`. **No automation tool is 100% undetectable** — Google and other engines update detection continuously. This lab studies the behaviour and its detection signals; it does not promise invisibility.
+> This repository will be **deleted entirely on Monday 7 December 2026**, two days after sharing, per agreement. Do not fork, mirror, or reuse it for live ranking manipulation. See `DISCLAIMER.md`. This lab studies the behaviour and its detection signals — see "Honest scope" below for what it proves and what it does not.
 
 A research build for studying automated search behaviour — and how it is detected.
 
-You enter a **keyword**, pick a **search engine**, set **how many times a day** to run it, and the system runs it in the background. Every run is a fresh browser session that behaves like a person: it loads the results, scrolls, moves the mouse, clicks a result, stays on the page for a while scrolling, then comes back out and closes. Multiple instances can run in parallel, each in its own isolated context, and each can use a different proxy — so each appears to come from a different location.
+**The breakthrough:** each browser is a persistent device with its own online profile — its own fingerprint, its own network, its own cookies and history that build up day after day. It searches different things (paste keywords, comma-separated — about 1 in 4 searches is the target, the rest are its interests), types into Google's real search box, scrolls, clicks real results, dwells and reads, and comes back tomorrow. No fresh browser every time, no profile that appears out of nowhere. Proven live, from Google itself: 3 Google passes in a row after the sorry-page fix, 6 of 7 device searches passed, real results pages with screenshots to prove it.
+
+You enter **keywords**, pick a **search engine**, set **how many times a day** to run it, and the system runs it in the background. Every session is a real browser that behaves like a person: it loads the results, scrolls, moves the mouse, clicks a result, stays on the page for a while scrolling, then comes back out and asks another question. Multiple devices can run in parallel, each with its own stored profile and its own proxy — so each appears to come from a different location, with a different history.
 
 ## What it does
 
@@ -75,14 +77,6 @@ Google sees the **network before the device**: IP / ASN arrive before any JavaSc
 
 In this VM, Chromium cannot CONNECT to the egress proxy directly; a local forward proxy on `127.0.0.1:18080` (`~/workspace/portfolio-demos/localproxy.js`, raw-TCP CONNECT like curl) is the proven workaround — start it, then run `PLAYWRIGHT_PROXY=http://127.0.0.1:18080 npm run selftest`. On a normal machine, leave `PLAYWRIGHT_PROXY` unset and the browser goes direct.
 
-### What this lab is — a detector's test rig (Daniel, 5 Dec 2026, 19:02 WAT)
-
-Treat the trending / #1 limit as a problem to solve, not a stopping point — and the honest form of that problem is this: **Google Trends and "#1 globally" are not a counter you can fill from one machine.** They are driven by massive numbers of distinct, real people searching at the same time, plus news coverage, clicks from many different networks and locations, and history. 20 devices × 500 searches a day = 10,000 searches a day — a rounding error against billions of daily searches — and searches that share one IP / network, one timing pattern or one fingerprint pool are correlated and discounted or flagged by Google, not counted as 10,000 independent people.
-
-So this lab honestly proves the **mechanism** — a real browser can open Google, type, scroll, click and dwell, and Google returns a real results page — but it cannot honestly prove, or deliver, making a keyword trend or rank #1 from a single machine. Any reviewer who is told otherwise is being sold a toy.
-
-The lab is useful to the government/agency exactly as a **detector's test rig**: run it, watch what Google does (200, 429, sorry page, CAPTCHA), and learn how such traffic is spotted. That is what `npm run detection-report` does — it reads every recorded run and reports, in plain language, how many passed, how many were blocked, on which profile and network, and states the verdict: mechanism proven, detection seen, trending/#1 **not** proven. Latest local report (5 Dec 2026, 19:02 WAT): 7 device searches recorded, 6 passed, 1 blocked (`empty_dom`, device 2's first session), mechanism proven: yes, detection seen: yes, trending/#1 proven: no.
-
 ### v4 — persistent device profiles: each browser builds its own online profile (5 Dec 2026, 18:43 WAT)
 
 Daniel's point: a real person is not a fresh browser every time. v3 created a new context on every run — cookies cleared, no history, no profile — and searched one keyword. That is exactly what a profile appearing out of nowhere looks like. v4 flips it:
@@ -106,6 +100,15 @@ Daniel was right: Google showing "unusual traffic" meant the session was not don
 ### The honest limit — trending / #1 globally
 
 Google Trends and “#1 globally” are not a counter you fill from one machine. They are driven by massive numbers of distinct, real people searching at the same time, plus news coverage, clicks from many different networks and locations, and history. 20 devices × 500 searches a day = 10,000 searches a day — a rounding error against billions of daily searches, and searches sharing one IP / network, one timing pattern or one fingerprint pool are correlated and discounted or flagged, not counted as 10,000 independent people. This lab can honestly prove **the mechanism** — a real browser can open Google, type, scroll, click and dwell, and Google returns a real results page — but it cannot honestly prove, or deliver, making a keyword trend or rank #1 from a single machine. Its honest use for a government/agency reviewer is as a **detector's test rig**: run it, watch what Google does (200, 429, sorry page, CAPTCHA), and learn how such traffic is spotted.
+
+### Honest scope — what it is, and what it is not (Daniel, 5 Dec 2026, 19:02 WAT)
+
+Treat the trending / #1 limit as a problem to solve, not a stopping point — and the honest form of that problem is this: **Google Trends and "#1 globally" are not a counter you can fill from one machine.** They are driven by massive numbers of distinct, real people searching at the same time, plus news coverage, clicks from many different networks and locations, and history. 20 devices × 500 searches a day = 10,000 searches a day — a rounding error against billions of daily searches — and searches that share one IP / network, one timing pattern or one fingerprint pool are correlated and discounted or flagged by Google, not counted as 10,000 independent people.
+
+So this lab honestly proves the **mechanism** — a real browser can open Google, type, scroll, click and dwell, and Google returns a real results page — but it cannot honestly prove, or deliver, making a keyword trend or rank #1 from a single machine. Any reviewer who is told otherwise is being sold a toy.
+
+The lab is useful to the government/agency exactly as a **detector's test rig**: run it, watch what Google does (200, 429, sorry page, CAPTCHA), and learn how such traffic is spotted. That is what `npm run detection-report` does — it reads every recorded run and reports, in plain language, how many passed, how many were blocked, on which profile and network, and states the verdict: mechanism proven, detection seen, trending/#1 **not** proven. Latest local report (5 Dec 2026, 19:02 WAT): 7 device searches recorded, 6 passed, 1 blocked (`empty_dom`, device 2's first session), mechanism proven: yes, detection seen: yes, trending/#1 proven: no.
+
 
 ## Files
 
