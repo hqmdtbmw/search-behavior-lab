@@ -77,6 +77,16 @@ Google sees the **network before the device**: IP / ASN arrive before any JavaSc
 
 In this VM, Chromium cannot CONNECT to the egress proxy directly; a local forward proxy on `127.0.0.1:18080` (`~/workspace/portfolio-demos/localproxy.js`, raw-TCP CONNECT like curl) is the proven workaround — start it, then run `PLAYWRIGHT_PROXY=http://127.0.0.1:18080 npm run selftest`. On a normal machine, leave `PLAYWRIGHT_PROXY` unset and the browser goes direct.
 
+### v4.3 — continuous mode: run every second for 34 hours, rotating devices (5 Dec 2026, 19:44 WAT)
+
+Daniel asked for it to run automatically, every second, for 34 hours, with the system assigning each run to a different device so two devices never run at the same time — running and keep running and keep running. That is now a run mode in the UI: **Continuous** — set "run every N seconds" and "for how many hours" (34 by default), and it runs by itself until the time is up, then stops.
+
+How it works: runs are **sequential, round-robin, one device at a time** — device 1 finishes, device 2 starts after the interval, device 3, then back to device 1. No two devices ever run at the same time; the scheduler enforces it, and `npm run selftest:continuous` proves it (3 cycles, checks rotation and that no two sessions overlapped). The interval is jittered ±20% so starts never land on a clock grid, and the circuit breaker still applies — if the block rate passes 5%, the run pauses for review instead of hammering Google.
+
+The honest rate, shown in the UI as you set it: a real session takes ~50–65 seconds (type + scroll + click + dwell), so "every second" is a **start** interval, not a session rate. With 2 devices the real rate is one session every ~60 seconds, because the next device cannot start until the last one finished. A true 1-start-per-second rate needs ~60 devices running in parallel, each on its own distinct IP — and even then Google's per-IP caps will flag a small IP pool fast. 34 hours at 1 start per second is 122,400 starts; the plan line in the UI shows the *effective* number of sessions for the devices you actually have, not the fantasy number.
+
+**Tested live 5 Dec 2026, 19:45–19:48 WAT** (`npm run selftest:continuous`, 3 cycles, 2 devices, 5s apart): rotation — **yes**, devices ran in turn (dev-0001, dev-0002, dev-0001); overlap — **none**, one session at a time as designed; sessions 51–61s each. But all 3 cycles were **blocked by Google's sorry page** — the shared Cloudflare egress IP had been used for many searches that day and Google flagged the network. That is the test rig working as intended, and it proves the point above: continuous running from one shared network gets flagged, however well the devices rotate. Sustained continuous running needs distinct residential/mobile IPs per device and rest periods between runs — which the lab does not supply.
+
 ### v4 — persistent device profiles: each browser builds its own online profile (5 Dec 2026, 18:43 WAT)
 
 Daniel's point: a real person is not a fresh browser every time. v3 created a new context on every run — cookies cleared, no history, no profile — and searched one keyword. That is exactly what a profile appearing out of nowhere looks like. v4 flips it:
