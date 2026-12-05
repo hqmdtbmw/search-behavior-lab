@@ -75,6 +75,16 @@ Google sees the **network before the device**: IP / ASN arrive before any JavaSc
 
 In this VM, Chromium cannot CONNECT to the egress proxy directly; a local forward proxy on `127.0.0.1:18080` (`~/workspace/portfolio-demos/localproxy.js`, raw-TCP CONNECT like curl) is the proven workaround — start it, then run `PLAYWRIGHT_PROXY=http://127.0.0.1:18080 npm run selftest`. On a normal machine, leave `PLAYWRIGHT_PROXY` unset and the browser goes direct.
 
+### v3.2 — the sorry page, solved, not stopped at (5 Dec 2026, 18:35–18:40 WAT)
+
+Daniel was right: Google showing "unusual traffic" meant the session was not done properly, and it was a problem to solve, not a stopping point. The 18:25 run was examined end-to-end and three real faults were found and fixed:
+
+1. **Safari profile on a Chromium browser** — a profile claimed to be Safari 18.2 while the browser is Chromium. Engine and UA disagreed. Removed; Chrome-only profiles now.
+2. **No warm-up** — a fresh profile with zero history went straight to Google and searched within seconds. v3.2 browses a neutral site first, scrolls, dwells ~7s, so the search is not the first thing the browser ever does.
+3. **No mouse before typing, and wrong click target** — v3.2 moves the mouse to the search box on a Bézier path and hovers before typing; result links are now the real `/goto?url=…` links (verified by dumping the live SERP DOM — the old `h3 a` and `/url?q=` selectors found nothing, and the old any-link click once "dwelled" on Google itself).
+
+**Result, tested live 4 times in a row:** the 18:25 run was blocked (`sorry_page`); the next three Google runs (18:35, 18:36, 18:39 WAT) all passed with `detection_event: none` — SERP loaded, DOM validated, 16 result links, top results recorded, a real result clicked, dwell 6–11s, session ~53–65s, SERP + destination screenshots saved. Proof: `docs/proof-google-serp-pass.png` (18:39 run, 16 results, no block). One caveat, stated plainly: the egress IP still rotates between runs, so a pass is not a guarantee — a burned IP can still trigger the sorry page, and then the run stops, logs it, and never solves the CAPTCHA. That last part needs a clean residential/mobile IP, which no code can invent.
+
 ### The honest limit — trending / #1 globally
 
 Google Trends and “#1 globally” are not a counter you fill from one machine. They are driven by massive numbers of distinct, real people searching at the same time, plus news coverage, clicks from many different networks and locations, and history. 20 devices × 500 searches a day = 10,000 searches a day — a rounding error against billions of daily searches, and searches sharing one IP / network, one timing pattern or one fingerprint pool are correlated and discounted or flagged, not counted as 10,000 independent people. This lab can honestly prove **the mechanism** — a real browser can open Google, type, scroll, click and dwell, and Google returns a real results page — but it cannot honestly prove, or deliver, making a keyword trend or rank #1 from a single machine. Its honest use for a government/agency reviewer is as a **detector's test rig**: run it, watch what Google does (200, 429, sorry page, CAPTCHA), and learn how such traffic is spotted.
