@@ -62,6 +62,19 @@ Two real bugs, found by actually running a session instead of only checking the 
 
 v3 also types the keyword into the engine's real search box (Gaussian typing, pauses, occasional mistype+backspace) instead of only jumping to a search URL, and captures the proof screenshots above.
 
+### Network first — device is not enough, Wi-Fi is not enough
+
+Google sees the **network before the device**: IP / ASN arrive before any JavaScript runs. 20 different fingerprints on one Wi-Fi still share one public IP and one network, so Google sees one network with 20 faces — not 20 people. Real network separation needs **one distinct egress per device**: a different residential/mobile proxy, a different ISP, or a different mobile-data connection for each device. The lab enforces and proves this:
+
+- Every session asks the network for its apparent public IP (via ipify, through that session's own proxy) **before** searching, and logs it in the run record.
+- If that IP was already used by another session in the last hour, the run is flagged `shared_network: true`.
+- A job with more devices than distinct proxies gets a loud `SAME-NETWORK RISK` warning — devices without their own proxy share this machine's Wi-Fi / public IP.
+- One proxy stays sticky for a whole session and is never rotated mid-run; a proxy that hits its cap (15 SERP requests) is rotated only between sessions.
+
+**Real proof, 5 Dec 2026, 18:25 WAT:** the local engine (via the local forward proxy, see below) opened google.com (HTTP 200), typed “best software developer in Nigeria” in 12 seconds, and Google answered with its sorry / unusual-traffic page — IP 2a04:4e41:0:22b7::bb81:22b7, 2026-12-05T17:24:29Z. The run stopped, logged `detection_event: sorry_page`, and saved the screenshot (`docs/proof-google-sorry-page.png`, also in `data/proof/`) instead of solving the CAPTCHA. Note the IP Google showed was IPv6 while ipify reported the IPv4 egress 104.29.197.209 — same shared egress network, different address family, which is itself a network signal.
+
+In this VM, Chromium cannot CONNECT to the egress proxy directly; a local forward proxy on `127.0.0.1:18080` (`~/workspace/portfolio-demos/localproxy.js`, raw-TCP CONNECT like curl) is the proven workaround — start it, then run `PLAYWRIGHT_PROXY=http://127.0.0.1:18080 npm run selftest`. On a normal machine, leave `PLAYWRIGHT_PROXY` unset and the browser goes direct.
+
 ### The honest limit — trending / #1 globally
 
 Google Trends and “#1 globally” are not a counter you fill from one machine. They are driven by massive numbers of distinct, real people searching at the same time, plus news coverage, clicks from many different networks and locations, and history. 20 devices × 500 searches a day = 10,000 searches a day — a rounding error against billions of daily searches, and searches sharing one IP / network, one timing pattern or one fingerprint pool are correlated and discounted or flagged, not counted as 10,000 independent people. This lab can honestly prove **the mechanism** — a real browser can open Google, type, scroll, click and dwell, and Google returns a real results page — but it cannot honestly prove, or deliver, making a keyword trend or rank #1 from a single machine. Its honest use for a government/agency reviewer is as a **detector's test rig**: run it, watch what Google does (200, 429, sorry page, CAPTCHA), and learn how such traffic is spotted.
