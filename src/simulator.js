@@ -21,6 +21,26 @@ const { sleep, rand, bezierMove, humanScroll, humanType } = require('./human');
 const PROOF_DIR = path.join(__dirname, '..', 'data', 'proof');
 fs.mkdirSync(PROOF_DIR, { recursive: true });
 
+// Network isolation: the network is checked BEFORE the device.
+// Google sees IP / ASN before any JavaScript runs, so 20 different
+// fingerprints on one Wi-Fi (one public IP, one ASN) still look like
+// one network. Each session therefore:
+//  - uses ONE sticky proxy for the whole session (never rotates mid-run),
+//  - asks the network what its apparent public IP is, and logs it,
+//  - is flagged if that IP was already used by another session recently.
+// No proxies are provided by the lab — the user supplies one distinct
+// egress per device (residential / mobile proxy, separate ISP, separate
+// mobile-data connection). Without distinct egresses, devices are NOT
+// distinct networks, and the run log says so plainly.
+const seenIps = new Map(); // ip -> { at, profileId }
+async function apparentIp(context) {
+  try {
+    const r = await context.request.get('https://api.ipify.org?format=json', { timeout: 15000 });
+    if (r.ok()) { const j = await r.json().catch(() => null); return j && j.ip ? j.ip : null; }
+  } catch { /* network check is best-effort; the search itself is the test */ }
+  return null;
+}
+
 const ENGINES = {
   google: {
     home: 'https://www.google.com/',
@@ -80,7 +100,7 @@ async function runSearchSession(opts) {
   const profile = pickProfile();
   const fingerprint = { profileId: profile.id, userAgent: profile.userAgent, viewport: profile.viewport, locale: profile.locale, timezoneId: profile.timezoneId, proxy: proxy || null };
   const runId = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-  const log = { keyword, engine, startedAt, runId, fingerprint, steps: [], detection_event: 'none', dom_validated: false, result_count: 0, typed: false, serp_title: null, top_results: [], proof_serp: null, proof_destination: null };
+  const log = { keyword, engine, startedAt, runId, fingerprint, steps: [], detection_event: 'none', dom_validated: false, result_count: 0, typed: false, serp_title: null, top_results: [], proof_serp: null, proof_destination: null, apparent_ip: null, shared_network: false, network: null };
   let browser = null;
 
   try {
@@ -93,32 +113,37 @@ async function runSearchSession(opts) {
 
     // Network: Chromium does NOT read the shell's HTTP_PROXY env vars,
     // so in sandboxed/egress-proxy environments it fails with
-    // ERR_TUNNEL_CONNECTION_FAILED and never reaches Google. Pass the
-    // environment proxy to the browser launch when the user supplied
-    // no per-instance proxy; on a normal machine this env var is
-    // unset and the browser goes direct. The proxy URL (which may
-    // contain credentials) is never logged.
-    const envProxy = process.env.HTTPS_PROXY || process.env.HTTP_PROXY || null;
-    // Playwright wants proxy auth as separate username/password fields,
-    // not embedded in the server URL — embedded auth is what made the
-    // first attempt still fail with ERR_TUNNEL_CONNECTION_FAILED.
+    // ERR_TUNNEL_CONNECTION_FAILED and never reaches Google.
+    // Priority: (1) the per-instance user proxy — one distinct egress
+    // per device, the only way devices are on different networks;
+    // (2) PLAYWRIGHT_PROXY, e.g. a local forward proxy on
+    // 127.0.0.1:18080 in this VM (Chromium cannot CONNECT to the
+    // egress proxy directly, a raw-TCP forwarder can — see README);
+    // (3) direct, on a normal machine. Proxy URLs (which may contain
+    // credentials) are never logged — only the kind of network.
     let launchProxy = null;
-    if (envProxy && !proxy) {
-      try {
-        const u = new URL(envProxy);
-        launchProxy = { server: `${u.protocol}//${u.host}`, ...(u.username ? { username: decodeURIComponent(u.username) } : {}), ...(u.password ? { password: decodeURIComponent(u.password) } : {}) };
-      } catch { launchProxy = { server: envProxy }; }
+    if (proxy) {
+      try { const u = new URL(proxy); launchProxy = { server: `${u.protocol}//${u.host}`, ...(u.username ? { username: decodeURIComponent(u.username) } : {}), ...(u.password ? { password: decodeURIComponent(u.password) } : {}) }; }
+      catch { launchProxy = { server: proxy }; }
+    } else if (process.env.PLAYWRIGHT_PROXY) {
+      launchProxy = { server: process.env.PLAYWRIGHT_PROXY };
     }
     browser = await chromium.launch({
       headless,
       args: ['--disable-blink-features=AutomationControlled'],
       ...(launchProxy ? { proxy: launchProxy } : {}),
     });
-    log.network = proxy ? 'user proxy' : (envProxy ? 'environment egress proxy' : 'direct');
+    log.network = proxy ? 'user proxy (distinct egress per device)' : (process.env.PLAYWRIGHT_PROXY ? 'local forward proxy' : 'direct');
     const context = await browser.newContext({
       userAgent: profile.userAgent, viewport: profile.viewport,
       deviceScaleFactor: profile.deviceScaleFactor,
       locale: profile.locale, timezoneId: profile.timezoneId,
+      // Intercepting egress proxies (this VM's included) re-sign TLS
+      // with their own CA, so Chromium reports ERR_CERT_AUTHORITY_INVALID
+      // and never loads Google. ignoreHTTPSErrors lets the lab run
+      // behind such a proxy; it does not hide Google's own blocks,
+      // which are detected separately (sorry page / CAPTCHA / 429).
+      ignoreHTTPSErrors: true,
       ...(proxy ? { proxy: { server: proxy } } : {}),
     });
     // Stealth init script — table stakes only, see README.
@@ -130,6 +155,23 @@ async function runSearchSession(opts) {
       Object.defineProperty(navigator, 'platform', { get: () => window.__profilePlatform || 'Win32' });
       if (!window.chrome) window.chrome = { runtime: {}, app: {}, csi: () => {}, loadTimes: () => ({}) };
     }, profile.platform);
+    // Network check, before any search: what public IP does Google
+    // actually see for THIS session? If it matches an IP another
+    // session used recently, the sessions share a network — same
+    // Wi-Fi, same public IP — no matter how different the fingerprints
+    // are. That is logged as shared_network, never hidden.
+    log.apparent_ip = await apparentIp(context);
+    if (log.apparent_ip) {
+      const prev = seenIps.get(log.apparent_ip);
+      if (prev && prev.profileId !== profile.id && Date.now() - prev.at < 60 * 60 * 1000) {
+        log.shared_network = true;
+        log.steps.push(`NETWORK WARNING: apparent IP ${log.apparent_ip} was already used by another session in the last hour — same network, different fingerprint only`);
+      }
+      seenIps.set(log.apparent_ip, { at: Date.now(), profileId: profile.id });
+      log.steps.push(`apparent public IP for this session: ${log.apparent_ip} (${log.network})`);
+    } else {
+      log.steps.push('apparent-IP check unavailable (ipify unreachable) — network not verified for this run');
+    }
     const page = await context.newPage();
 
     // Real-person flow: open the engine home page, click the search
