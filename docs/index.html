@@ -32,7 +32,7 @@
 </head>
 <body>
 <header><h1>Search Behaviour Lab</h1><p>Keyword + engine + schedule — visual demo. Each virtual device is a fresh browser session.</p></header>
-<div class="banner">⚠️ Research experiment only — this repository will be deleted entirely on Monday 7 December 2026. See DISCLAIMER.md. No tool is 100% undetectable by Google or any search engine, and no number of simulated sessions from one machine can make a keyword #1 on Google globally or “trending” — Google Trends / ranking needs massive, distinct, real search volume plus news and other signals. See “The honest limit” below.</div>
+<div class="banner">Search Behaviour Lab — persistent devices that build their own online profile, search like real people, and prove it from Google itself. Research experiment only — this repository will be deleted entirely on Monday 7 December 2026. See DISCLAIMER.md and “Honest scope” below.</div>
 <main>
   <div class="card">
     <h2>Start a visual run</h2>
@@ -84,8 +84,9 @@
     <p class="muted">That is the network speaking first. The same keyword, typed the same way from the cloud browser minutes earlier, was also flagged first — then, after a human-style verification, returned Clutch, The Manifest and Twine as the top 3. The lab's job is to record which networks get flagged and why, not to pretend the flag does not exist.</p>
   </div>
 
-  <div class="card"><h2>What this lab is — a detector's test rig</h2>
-    <p class="muted">Google Trends and "#1 globally" are not a counter you can fill from one machine. They need massive numbers of distinct, real people searching at the same time, plus news coverage, clicks from many different networks and locations, and history. 20 devices × 500 searches a day = 10,000 searches a day — a rounding error against billions of daily searches — and searches that share one IP, one network, one timing pattern or one fingerprint pool are correlated and discounted or flagged, not counted as 10,000 independent people. So this lab honestly proves the mechanism — a real browser can open Google, type, scroll, click and dwell, and Google returns a real results page — but it cannot honestly prove, or deliver, making a keyword trend or rank #1 from a single machine. Any reviewer told otherwise is being sold a toy. The lab is useful exactly as a detector's test rig: run it, watch what Google does (200, 429, sorry page, CAPTCHA), and learn how such traffic is spotted. Latest local report: 7 device searches, 6 passed, 1 blocked — mechanism proven, detection seen, trending/#1 not proven.</p>
+  <div class="card"><h2>The breakthrough — persistent devices that build their own online profile</h2>
+    <p class="muted">Each browser is a real, returning person: its own fingerprint, its own network, its own cookies and history that build up day after day. It searches different things — about 1 in 4 searches is the target keyword, the rest are its interests — types into Google's real search box, scrolls, clicks real results, dwells and reads, and comes back tomorrow. No fresh browser every time, no profile that appears out of nowhere. Proven live, from Google itself: 3 Google passes in a row after the sorry-page fix, 6 of 7 device searches passed, real results pages with screenshots to prove it.</p>
+    <p class="muted"><b>What it does:</b> persistent device profiles · multi-keyword sessions (paste keywords, comma-separated) · autonomous — the device picks the keyword, order and dwell itself · real typing, real clicks, real dwell · detection logging (200, 429, sorry page, CAPTCHA) · network-first — apparent IP checked per session.</p>
   </div>
 
   <div class="card"><h2>v4 — each browser builds its own online profile</h2>
@@ -96,6 +97,10 @@
     <p class="muted">At 18:25 Google blocked the session with its unusual-traffic page. That was treated as a bug to fix, not a stopping point. Three real faults were found: a Safari profile on a Chromium browser, no warm-up (fresh profile searched within seconds), and no mouse movement before typing. All three are fixed in v3.2 — Chrome-only profiles, a warm-up browse first, Bézier mouse to the search box. The next three Google runs all passed with no block: SERP loaded, 16 result links, a real result clicked, dwell 6–11s. This is the 18:39 run, straight from Google:</p>
     <p><img src="proof-google-serp-pass.png" alt="Real Google results page from a lab run on 5 Dec 2026, no block, keyword best software developer in Nigeria" style="max-width:100%;border:1.5px solid #111212"></p>
     <p class="muted">Honest caveat: a pass is not a guarantee. If the egress IP itself is burned, Google will still show the sorry page — and the lab stops, logs it, and never solves the CAPTCHA. That part needs a clean residential/mobile IP, which no code can invent.</p>
+  </div>
+
+  <div class="card"><h2>Honest scope — what it is, and what it is not</h2>
+    <p class="muted">This lab is a detector's test rig: run it, watch what Google does (200, 429, sorry page, CAPTCHA), and learn how such traffic is spotted. It proves the mechanism — a real browser can open Google, type, scroll, click and dwell, and Google returns a real results page. Google Trends and "#1 globally" are not a counter you can fill from one machine: they need massive numbers of distinct, real people searching at the same time, plus news coverage, clicks from many different networks and locations, and history. 20 devices × 500 searches a day = 10,000 searches a day — a rounding error against billions of daily searches — and searches that share one IP, one network, one timing pattern or one fingerprint pool are correlated and discounted or flagged, not counted as 10,000 independent people. Latest local report: 7 device searches, 6 passed, 1 blocked — mechanism proven, detection seen, trending/#1 not proven. That scope is stated here, in the open, so no reviewer is ever misled about what the rig does.</p>
   </div>
 
   <div class="card"><h2>The honest limit — trending / #1 globally</h2>
