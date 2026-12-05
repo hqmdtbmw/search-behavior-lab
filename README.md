@@ -1,7 +1,7 @@
 # Search Behaviour Lab
 
 > **Disclaimer — research experiment only, temporary.**
-> This repository will be **deleted entirely on Monday 7 December 2026**, two days after sharing, per agreement. Do not fork, mirror, or reuse it for live ranking manipulation. See `DISCLAIMER.md`. This lab studies the behaviour and its detection signals — see "Honest scope" below for what it proves and what it does not.
+> This repository will be **deleted entirely on Tuesday 8 December 2026**, three days after sharing, per agreement. Do not fork, mirror, or reuse it for live ranking manipulation. See `DISCLAIMER.md`. This lab studies the behaviour and its detection signals — see "Honest scope" below for what it proves and what it does not.
 
 A research build for studying automated search behaviour — and how it is detected.
 
