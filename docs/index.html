@@ -89,6 +89,10 @@
     <p class="muted"><b>What it does:</b> persistent device profiles · multi-keyword sessions (paste keywords, comma-separated) · autonomous — the device picks the keyword, order and dwell itself · real typing, real clicks, real dwell · detection logging (200, 429, sorry page, CAPTCHA) · network-first — apparent IP checked per session.</p>
   </div>
 
+  <div class="card"><h2>v4.3 — continuous mode: run every second for 34 hours</h2>
+    <p class="muted">Set "run every N seconds" and "for how many hours" and it runs by itself until the time is up, then stops. Each run goes to a different device in turn — one at a time, never two at once — so it keeps running and keep running, rotating through the fleet. The honest rate: a real session takes ~60 seconds, so with a few devices the real rate is one session every ~60 seconds; a true 1-per-second rate needs ~60 devices on distinct IPs. The plan line shows the effective number for the devices you actually have.</p>
+  </div>
+
   <div class="card"><h2>v4 — each browser builds its own online profile</h2>
     <p class="muted">A real person is not a fresh browser every time. Each device now keeps its own browser storage on disk — cookies, history, a search profile that builds up day after day — with its own interests (football, music, food, tech, news…) and a keyword list you paste in, comma-separated. Each session searches 2–4 <i>different</i> keywords: about 1 in 4 is the target, the rest are its interests, so the device asks different questions, reads, clicks, and comes back tomorrow — like a person, not a profile that appears out of nowhere and searches one thing. The device picks the keyword, order and dwell itself; you only set the list, the ratio and the schedule. Scaling, plainly: a profile is cheap as data, but running a device costs a real browser, so 2,000,000 devices need a fleet of workers, not one laptop — the registry is built to shard across them.</p>
   </div>
