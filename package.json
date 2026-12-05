@@ -1,1 +1,23 @@
-{"dependencies":{"express":"^4.19.2","playwright":"^1.49.0"},"description":"Research lab for studying automated search behaviour: scheduled keyword searches, human-like browsing simulation, isolated browser contexts and detection signals. For authorised research / countermeasure study only.","engines":{"node":">=18"},"main":"server.js","name":"search-behavior-lab","scripts":{"dev":"node server.js","start":"node server.js","selftest":"node scripts/selftest.js","selftest:devices":"node scripts/selftest-devices.js","detection-report":"node scripts/detection-report.js","test":"node --check server.js && node --check src/simulator.js && node --check src/scheduler.js && node --check src/devices.js && node --check scripts/selftest.js && node --check scripts/selftest-devices.js && echo OK"},"type":"commonjs","version":"1.0.0"}
+{
+  "dependencies": {
+    "express": "^4.19.2",
+    "playwright": "^1.49.0"
+  },
+  "description": "Research lab for studying automated search behaviour: scheduled keyword searches, human-like browsing simulation, isolated browser contexts and detection signals. For authorised research / countermeasure study only.",
+  "engines": {
+    "node": ">=18"
+  },
+  "main": "server.js",
+  "name": "search-behavior-lab",
+  "scripts": {
+    "dev": "node server.js",
+    "start": "node server.js",
+    "selftest": "node scripts/selftest.js",
+    "selftest:devices": "node scripts/selftest-devices.js",
+    "detection-report": "node scripts/detection-report.js",
+    "test": "node --check server.js && node --check src/simulator.js && node --check src/scheduler.js && node --check src/devices.js && node --check scripts/selftest.js && node --check scripts/selftest-devices.js && node --check scripts/selftest-continuous.js && node --check scripts/detection-report.js && echo OK",
+    "selftest:continuous": "node scripts/selftest-continuous.js"
+  },
+  "type": "commonjs",
+  "version": "1.0.0"
+}
