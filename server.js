@@ -97,7 +97,11 @@ app.get('/api/devices', (req, res) => {
 
 app.post('/api/devices', (req, res) => {
   const { count = 1, proxies = [], interests = null } = req.body || {};
-  const n = Math.max(1, Math.min(20, Number(count) || 1));
+  // v4.5: device cap raised 20 → 200. Above ~20 a single machine
+  // runs out of memory (each device is a real Chromium browser), so
+  // large fleets belong on many machines, not one — but the lab no
+  // longer refuses to create them.
+  const n = Math.max(1, Math.min(200, Number(count) || 1));
   const made = createDevices(n, { proxies: Array.isArray(proxies) ? proxies.filter(Boolean) : [], interests });
   res.status(201).json(made.map((d) => ({ ...d, userDataDir: undefined })));
 });
@@ -114,7 +118,7 @@ app.post('/api/devices/:id/run-now', async (req, res) => {
 });
 
 app.post('/api/jobs', (req, res) => {
-  const { keyword, keywords, engine = 'google', timesPerDay = 10, concurrency = 1, minDwellSec = 25, maxDwellSec = 90, proxies = [], clickResult = true, targetRatio = 0.25, useDevices = false, mode = 'scheduled', intervalSec = 60, durationHours = 34 } = req.body || {};
+  const { keyword, keywords, engine = 'google', timesPerDay = 10, concurrency = 1, minDwellSec = 25, maxDwellSec = 90, proxies = [], clickResult = true, targetRatio = 0.25, useDevices = false, mode = 'scheduled', intervalSec = 60, durationHours = 34, circuitBreaker = true, circuitBreakerMinRuns = 50, circuitBreakerThreshold = 0.2 } = req.body || {};
   // v4: keywords may be a comma-separated list — "kw1, kw2, kw3" —
   // the first is the target, the rest are also searched by devices
   // so no device ever searches only one thing. Back-compat: a single
@@ -124,7 +128,7 @@ app.post('/api/jobs', (req, res) => {
   if (!ENGINES[engine]) return res.status(400).json({ error: `unknown engine: ${engine}` });
   if (timesPerDay < 1 || timesPerDay > 500) return res.status(400).json({ error: 'timesPerDay must be 1–500' });
 
-  const concurrencyClamped = Math.max(1, Math.min(20, Number(concurrency) || 1));
+  const concurrencyClamped = Math.max(1, Math.min(200, Number(concurrency) || 1));
   const proxyList = Array.isArray(proxies) ? proxies.filter(Boolean) : [];
   // Network rule: devices are only on different networks if they have
   // different egresses. Same Wi-Fi = same public IP = same network,
@@ -142,6 +146,9 @@ app.post('/api/jobs', (req, res) => {
     mode: mode === 'continuous' ? 'continuous' : 'scheduled',
     intervalSec: Math.max(1, Number(intervalSec) || 60),
     durationHours: Math.max(1, Math.min(168, Number(durationHours) || 34)),
+    circuitBreaker: circuitBreaker !== false,
+    circuitBreakerMinRuns: Math.max(1, Number(circuitBreakerMinRuns) || 50),
+    circuitBreakerThreshold: Math.max(0, Math.min(1, Number(circuitBreakerThreshold) || 0.2)),
     engine, timesPerDay: Number(timesPerDay),
     concurrency: concurrencyClamped,
     minDwellSec: Number(minDwellSec) || 25,
