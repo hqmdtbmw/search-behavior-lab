@@ -1,4 +1,11 @@
-// simulator.js v3.2 — research-grade session (see research report).
+// simulator.js v4 — research-grade session (see research report).
+// v4 — persistent device profiles (Daniel, 5 Dec 18:43 WAT):
+// a real person is not a fresh browser every time. Each device now
+// keeps its OWN browser storage — data/devices/<id>/ — so cookies,
+// history and a search profile build up day after day, and each
+// session searches 2–4 DIFFERENT keywords (target sometimes,
+// interests mostly), clicks, reads, and comes back. See devices.js.
+// v3.2 — solving the sorry-page, not stopping at it (Daniel, 5 Dec):
 // v3.2 — solving the sorry-page, not stopping at it (Daniel, 5 Dec):
 // the 18:25 run was flagged by Google BEFORE any results, so the
 // session was examined end-to-end. Three real faults found:
@@ -306,4 +313,174 @@ async function runSearchSession(opts) {
   } finally { if (browser) await browser.close().catch(() => {}); }
 }
 
-module.exports = { runSearchSession, ENGINES, proxyCounts };
+// ---------------------------------------------------------------------------
+// v4 — runDeviceSession: one persistent device, one real browsing session.
+//
+// The device's browser storage lives in data/devices/<id>/ and is
+// REUSED across sessions (launchPersistentContext), so Google sees a
+// returning browser with cookies and history, not a brand-new one
+// that appears out of nowhere and searches one keyword.
+// A session is autonomous: it decides its own searches — 2–4 of
+// them, a mix of the target keyword (targetRatio, default 1 in 4)
+// and the device's interest keywords — with pauses, clicks, dwells
+// and a return to the results page between searches, like a person
+// who asks Google a question, reads, then asks another.
+// No human integration is needed per search: the device picks the
+// keyword, the order, the dwell and the clicks itself, from its own
+// interests and history. The operator only sets the keyword list,
+// the ratio and the schedule; the device does the rest.
+async function runDeviceSession(opts) {
+  const {
+    device, engine = 'google', targetKeywords = [], targetRatio = 0.25,
+    searchesPerSession = null, minDwellSec = 25, maxDwellSec = 90,
+    headless = true,
+  } = opts;
+  if (!device) throw new Error('runDeviceSession needs a device');
+  const { pickKeyword, recordSearch, recordSession } = require('./devices');
+  const startedAt = new Date().toISOString();
+  const sessionId = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+  const n = searchesPerSession || (2 + Math.floor(Math.random() * 3)); // 2–4
+  const log = { sessionId, deviceId: device.id, profileId: device.profileId, engine, startedAt, searchesPlanned: n, searches: [], detection_event: 'none', apparent_ip: null, shared_network: false };
+  let context = null;
+
+  try {
+    let launchProxy = null;
+    if (device.proxy) {
+      try { const u = new URL(device.proxy); launchProxy = { server: `${u.protocol}//${u.host}`, ...(u.username ? { username: decodeURIComponent(u.username) } : {}), ...(u.password ? { password: decodeURIComponent(u.password) } : {}) }; }
+      catch { launchProxy = { server: device.proxy }; }
+    } else if (process.env.PLAYWRIGHT_PROXY) launchProxy = { server: process.env.PLAYWRIGHT_PROXY };
+
+    // Persistent context: storage is NOT wiped after the session.
+    context = await chromium.launchPersistentContext(device.userDataDir, {
+      headless,
+      args: ['--disable-blink-features=AutomationControlled'],
+      userAgent: device.userAgent, viewport: device.viewport,
+      deviceScaleFactor: device.deviceScaleFactor,
+      locale: device.locale, timezoneId: device.timezoneId,
+      ignoreHTTPSErrors: true,
+      ...(launchProxy ? { proxy: launchProxy } : {}),
+    });
+    log.network = device.proxy ? 'device proxy (distinct egress)' : (process.env.PLAYWRIGHT_PROXY ? 'local forward proxy' : 'direct');
+    await context.addInitScript((platform) => {
+      Object.defineProperty(navigator, 'webdriver', { get: () => undefined });
+      Object.defineProperty(navigator, 'platform', { get: () => platform });
+    }, device.platform);
+    log.apparent_ip = await apparentIp(context);
+    if (log.apparent_ip) {
+      const prev = seenIps.get(log.apparent_ip);
+      if (prev && prev.profileId !== device.profileId && Date.now() - prev.at < 60 * 60 * 1000) {
+        log.shared_network = true;
+        log.steps = [`NETWORK WARNING: apparent IP ${log.apparent_ip} was already used by another device in the last hour`];
+      }
+      seenIps.set(log.apparent_ip, { at: Date.now(), profileId: device.profileId });
+    }
+    const page = context.pages()[0] || await context.newPage();
+    recordSession(device.id);
+
+    // Warm-up on an interest site, not a blank page: a person opens
+    // their browser and reads something before they search.
+    try {
+      await page.goto('https://en.wikipedia.org/wiki/Main_Page', { waitUntil: 'domcontentloaded', timeout: 15000 });
+      await humanScroll(page, 2);
+      await sleep(rand(3000, 6000));
+    } catch { /* warm-up is best-effort; the searches are the test */ }
+
+    for (let i = 0; i < n; i++) {
+      const { keyword, kind } = pickKeyword(device, targetKeywords, targetRatio);
+      const sub = await runOneSearchInSession(page, { keyword, kind, engine, minDwellSec, maxDwellSec });
+      log.searches.push(sub);
+      recordSearch(device.id, { keyword, kind, clickedUrl: sub.clickedUrl || null, dwellSec: sub.dwellSec || 0, status: sub.status });
+      if (sub.detection_event && sub.detection_event !== 'none') { log.detection_event = sub.detection_event; log.status = 'blocked'; break; }
+      // Between searches a person pauses, sometimes minutes. Here:
+      // a short pause, longer when the next search is a while away.
+      if (i < n - 1) await sleep(rand(8000, 30000));
+    }
+    log.status = log.detection_event === 'none' ? 'ok' : 'blocked';
+    log.finishedAt = new Date().toISOString();
+    log.session_seconds = Math.round((new Date(log.finishedAt) - new Date(startedAt)) / 1000);
+    return log;
+  } catch (err) {
+    log.finishedAt = new Date().toISOString(); log.status = 'error'; log.error = String(err && err.message || err); return log;
+  } finally { if (context) await context.close().catch(() => {}); }
+}
+
+// One search inside an already-open persistent session: type, read
+// results, click a real result, dwell, come back.
+async function runOneSearchInSession(page, { keyword, kind, engine, minDwellSec, maxDwellSec }) {
+  const t0 = Date.now();
+  const sub = { keyword, kind, detection_event: 'none', typed: false, result_count: 0, clickedUrl: null, dwellSec: 0 };
+  try {
+    const resp = await page.goto(ENGINES[engine].home, { waitUntil: 'domcontentloaded', timeout: 30000 });
+    sub.http_status = resp ? resp.status() : null;
+    await sleep(rand(1200, 2800));
+    // Consent: a brand-new persistent profile can be shown Google's
+    // "Before you continue" screen. A real person clicks Reject all
+    // and carries on — so does the device. (Device 2's first session,
+    // 5 Dec 18:49, hit empty_dom on its first search; the blocked
+    // screenshot also failed to save, so the cause was unprovable —
+    // both are fixed here: consent is handled, and the page title/URL
+    // are recorded on every detection event.)
+    try {
+      const reject = page.getByRole('button', { name: /reject all/i }).first();
+      if (await reject.count()) { await reject.click({ timeout: 5000 }); await sleep(rand(1000, 2000)); sub.consent = 'rejected'; }
+    } catch { /* no consent screen — carry on */ }
+    const input = page.locator(ENGINES[engine].input).first();
+    if (await input.count()) {
+      const box = await input.boundingBox().catch(() => null);
+      if (box) await bezierMove(page, rand(100, 400), rand(100, 300), box.x + box.width / 2, box.y + box.height / 2);
+      await humanType(page, ENGINES[engine].input, keyword);
+      sub.typed = true;
+      await page.keyboard.press('Enter');
+      await page.waitForSelector(ENGINES[engine].selector, { timeout: 30000 }).catch(() => {});
+    } else {
+      await page.goto(ENGINES[engine].search(keyword), { waitUntil: 'domcontentloaded', timeout: 30000 });
+      sub.fallback = 'direct navigate';
+    }
+    await sleep(rand(1800, 4200));
+    const html = await page.content().catch(() => '');
+    sub.detection_event = await detect(page, engine, html);
+    if (sub.detection_event === 'empty_dom') {
+      // One retry: the results may simply be slow to render. Only
+      // after a second check is it really a block.
+      await sleep(5000);
+      const retry = await detect(page, engine, await page.content().catch(() => ''));
+      if (retry === 'none') sub.detection_event = 'none';
+    }
+    if (sub.detection_event !== 'none') {
+      sub.status = 'blocked';
+      sub.page_title = await page.title().catch(() => null);
+      sub.page_url = page.url();
+      const shot = path.join(PROOF_DIR, `${Date.now()}-device-blocked.png`);
+      try { await page.screenshot({ path: shot }); sub.proof_serp = `/proof/${path.basename(shot)}`; }
+      catch (e) { sub.screenshot_error = String(e.message).split('\n')[0]; }
+      return sub;
+    }
+    sub.serp_title = await page.title().catch(() => null);
+    sub.result_count = await page.locator(ENGINES[engine].resultLink).count().catch(() => 0);
+    sub.top_results = await page.locator(ENGINES[engine].resultLink).evaluateAll((els) => els.slice(0, 3).map((a) => ({ text: (a.textContent || '').trim().slice(0, 120), href: a.href }))).catch(() => []);
+    const serpShot = path.join(PROOF_DIR, `${Date.now()}-device-serp.png`);
+    await page.screenshot({ path: serpShot }).catch(() => {});
+    sub.proof_serp = `/proof/${path.basename(serpShot)}`;
+    await humanScroll(page);
+    const link = page.locator(ENGINES[engine].resultLink).nth(rand(0, Math.max(0, Math.min(4, sub.result_count - 1))));
+    const box = await link.boundingBox().catch(() => null);
+    if (box) {
+      sub.clickedUrl = await link.getAttribute('href').catch(() => null);
+      await bezierMove(page, rand(100, 400), rand(100, 300), box.x + box.width / 2, box.y + box.height / 2);
+      await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2, { delay: rand(80, 160) });
+      await sleep(rand(1500, 3500));
+      const dwellMs = rand(minDwellSec * 1000, maxDwellSec * 1000);
+      const d0 = Date.now();
+      while (Date.now() - d0 < dwellMs) { await humanScroll(page, 1); await sleep(rand(800, 2500)); }
+      sub.dwellSec = Math.round((Date.now() - d0) / 1000);
+      sub.destination_title = await page.title().catch(() => null);
+      await page.goBack({ waitUntil: 'domcontentloaded' }).catch(() => {});
+      await sleep(rand(1000, 3000));
+    }
+    sub.session_seconds = Math.round((Date.now() - t0) / 1000);
+    sub.status = 'ok';
+    return sub;
+  } catch (err) { sub.status = 'error'; sub.error = String(err && err.message || err); return sub; }
+}
+
+module.exports = { runSearchSession, runDeviceSession, ENGINES, proxyCounts };
