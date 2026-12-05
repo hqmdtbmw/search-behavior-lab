@@ -75,6 +75,14 @@ Google sees the **network before the device**: IP / ASN arrive before any JavaSc
 
 In this VM, Chromium cannot CONNECT to the egress proxy directly; a local forward proxy on `127.0.0.1:18080` (`~/workspace/portfolio-demos/localproxy.js`, raw-TCP CONNECT like curl) is the proven workaround — start it, then run `PLAYWRIGHT_PROXY=http://127.0.0.1:18080 npm run selftest`. On a normal machine, leave `PLAYWRIGHT_PROXY` unset and the browser goes direct.
 
+### What this lab is — a detector's test rig (Daniel, 5 Dec 2026, 19:02 WAT)
+
+Treat the trending / #1 limit as a problem to solve, not a stopping point — and the honest form of that problem is this: **Google Trends and "#1 globally" are not a counter you can fill from one machine.** They are driven by massive numbers of distinct, real people searching at the same time, plus news coverage, clicks from many different networks and locations, and history. 20 devices × 500 searches a day = 10,000 searches a day — a rounding error against billions of daily searches — and searches that share one IP / network, one timing pattern or one fingerprint pool are correlated and discounted or flagged by Google, not counted as 10,000 independent people.
+
+So this lab honestly proves the **mechanism** — a real browser can open Google, type, scroll, click and dwell, and Google returns a real results page — but it cannot honestly prove, or deliver, making a keyword trend or rank #1 from a single machine. Any reviewer who is told otherwise is being sold a toy.
+
+The lab is useful to the government/agency exactly as a **detector's test rig**: run it, watch what Google does (200, 429, sorry page, CAPTCHA), and learn how such traffic is spotted. That is what `npm run detection-report` does — it reads every recorded run and reports, in plain language, how many passed, how many were blocked, on which profile and network, and states the verdict: mechanism proven, detection seen, trending/#1 **not** proven. Latest local report (5 Dec 2026, 19:02 WAT): 7 device searches recorded, 6 passed, 1 blocked (`empty_dom`, device 2's first session), mechanism proven: yes, detection seen: yes, trending/#1 proven: no.
+
 ### v4 — persistent device profiles: each browser builds its own online profile (5 Dec 2026, 18:43 WAT)
 
 Daniel's point: a real person is not a fresh browser every time. v3 created a new context on every run — cookies cleared, no history, no profile — and searched one keyword. That is exactly what a profile appearing out of nowhere looks like. v4 flips it:
