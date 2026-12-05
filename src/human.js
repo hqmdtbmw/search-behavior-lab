@@ -46,10 +46,10 @@ async function bezierMove(page, fromX, fromY, toX, toY) {
 async function humanType(page, selector, text) {
   await page.click(selector, { delay: rand(60, 180) });
   for (const ch of text) {
-    await page.keyboard.type(ch, { delay: gaussian(72, 28, 35, 180) });
-    if (ch === ' ' || ch === ',' || ch === '.') await sleep(rand(120, 350));
-    if (Math.random() < 0.08) await sleep(rand(400, 900)); // thinking pause
-    if (Math.random() < 0.02) { // occasional mistype + backspace
+    await page.keyboard.type(ch, { delay: gaussian(68, 24, 30, 160) });
+    if (ch === ' ' || ch === ',' || ch === '.') await sleep(rand(100, 280));
+    if (Math.random() < 0.05) await sleep(rand(300, 600)); // thinking pause
+    if (Math.random() < 0.01) { // occasional mistype + backspace
       await page.keyboard.type('x');
       await sleep(rand(80, 200));
       await page.keyboard.press('Backspace');
