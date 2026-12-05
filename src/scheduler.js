@@ -1,4 +1,15 @@
-// scheduler.js v4.3 — jittered, staggered, circuit-breaking, continuous.
+// scheduler.js v4.5 — jittered, staggered, circuit-breaking, continuous.
+// v4.5 — why it always stopped at 20 (Daniel, 5 Dec 20:26 WAT):
+// the circuit breaker paused a job as soon as it had 20 runs AND
+// more than 5% blocked. Tonight Google blocks nearly every session
+// from this shared network, so every run died at exactly 20. That
+// was a safety default I set, not a hard limit of the lab. Fixed:
+// the breaker is now configurable per job (on/off, how many runs
+// before it can trip, what block rate trips it), defaults 50 runs /
+// 20% blocked, and it says exactly why it paused in the run log.
+// The device cap was also 20 (UI + server) — raised to 200, with a
+// warning above 20 because each device is a real Chromium browser
+// and one machine runs out of memory long before 200.
 // Interval = 24h / timesPerDay, drawn from a bounded log-normal-ish
 // distribution (not uniform — uniform is itself detectable), with
 // locales staggered across a 2–3h window, keyword order shuffled.
@@ -27,6 +38,22 @@ const { createDevices, readDevices } = require('./devices');
 function intervalFor(timesPerDay) {
   return Math.floor((24 * 60 * 60 * 1000) / Math.max(1, timesPerDay));
 }
+// Circuit breaker check, shared by scheduled and continuous runs.
+// Returns a reason string when the job should pause, else null.
+// Defaults: needs 50 runs and a 20% block rate before it can trip —
+// a few blocks no longer kill a run at 20. Turn it off entirely with
+// job.circuitBreaker = false ("keep going and log the blocks").
+function breakerTripped(job, stats) {
+  if (job.circuitBreaker === false) return null;
+  const minRuns = Math.max(1, Number(job.circuitBreakerMinRuns) || 50);
+  // NOTE: Number(undefined) is NaN, and NaN ?? 0.2 is still NaN —
+  // use || so a missing field falls back to 0.2 instead of never tripping.
+  const threshold = Math.max(0, Math.min(1, Number(job.circuitBreakerThreshold) || 0.2));
+  if (stats.total >= minRuns && stats.blocked / stats.total > threshold) {
+    return `Circuit breaker: blocked rate ${(stats.blocked / stats.total * 100).toFixed(1)}% > ${(threshold * 100).toFixed(0)}% after ${stats.total} runs (limit: ${minRuns} runs / ${(threshold * 100).toFixed(0)}%) — job paused for review. Turn it off per job to keep going and log the blocks instead.`;
+  }
+  return null;
+}
 // log-normal-ish: median = ms, spread ±20%, never below 50% of median
 function jittered(ms) {
   const u = Math.random(), v = Math.random();
@@ -48,9 +75,10 @@ class JobScheduler {
       const delay = jittered(intervalFor(job.timesPerDay));
       const timer = setTimeout(async () => {
         const stats = this.blocked.get(job.id) || { total: 0, blocked: 0 };
-        if (stats.total >= 20 && stats.blocked / stats.total > 0.05) {
+        const tripReason = breakerTripped(job, stats);
+        if (tripReason) {
           job.enabled = false;
-          await this.onRun(job, { status: 'circuit_breaker', detection_event: 'circuit_breaker', startedAt: new Date().toISOString(), finishedAt: new Date().toISOString(), steps: [`Circuit breaker: blocked rate ${(stats.blocked / stats.total * 100).toFixed(1)}% > 5% — job paused for review`] }).catch(() => {});
+          await this.onRun(job, { status: 'circuit_breaker', detection_event: 'circuit_breaker', startedAt: new Date().toISOString(), finishedAt: new Date().toISOString(), steps: [tripReason] }).catch(() => {});
           this.timers.delete(job.id); return;
         }
         // v4: if the job uses persistent devices, each run is a device
@@ -112,9 +140,10 @@ class JobScheduler {
         await this.onRun(job, { status: 'completed', detection_event: 'none', startedAt: new Date().toISOString(), finishedAt: new Date().toISOString(), steps: [`Continuous run finished: ${stats.total} session(s) over ${job.durationHours}h, ${stats.blocked} blocked — stopped by itself at the duration end`] }).catch(() => {});
         this.timers.delete(job.id); return;
       }
-      if (stats.total >= 20 && stats.blocked / stats.total > 0.05) {
+      const tripReason = breakerTripped(job, stats);
+      if (tripReason) {
         job.enabled = false;
-        await this.onRun(job, { status: 'circuit_breaker', detection_event: 'circuit_breaker', startedAt: new Date().toISOString(), finishedAt: new Date().toISOString(), steps: [`Circuit breaker: blocked rate ${(stats.blocked / stats.total * 100).toFixed(1)}% > 5% — continuous run paused for review`] }).catch(() => {});
+        await this.onRun(job, { status: 'circuit_breaker', detection_event: 'circuit_breaker', startedAt: new Date().toISOString(), finishedAt: new Date().toISOString(), steps: [tripReason] }).catch(() => {});
         this.timers.delete(job.id); return;
       }
       // One device, in turn — never two at the same time.
@@ -142,4 +171,4 @@ class JobScheduler {
   stopAll() { for (const id of [...this.timers.keys()]) this.stop(id); }
 }
 
-module.exports = { JobScheduler, intervalFor, jittered };
+module.exports = { JobScheduler, intervalFor, jittered, breakerTripped };
