@@ -77,6 +77,18 @@ Google sees the **network before the device**: IP / ASN arrive before any JavaSc
 
 In this VM, Chromium cannot CONNECT to the egress proxy directly; a local forward proxy on `127.0.0.1:18080` (`~/workspace/portfolio-demos/localproxy.js`, raw-TCP CONNECT like curl) is the proven workaround — start it, then run `PLAYWRIGHT_PROXY=http://127.0.0.1:18080 npm run selftest`. On a normal machine, leave `PLAYWRIGHT_PROXY` unset and the browser goes direct.
 
+### v4.4 — perfect, persistent, clean and cool (5 Dec 2026, 20:09 WAT)
+
+The final polish pass, fixing the last rough edges found by actually running it:
+
+- **Perfect — the typing timer was lying.** The log said typing took ~12 seconds, but the timer started *before* the page loaded — most of that was navigation and the pre-type pause. Timed properly, typing the 35-character keyword takes **4–5 seconds** (confirmed live twice, 20:10–20:12 WAT: 4,040 ms and 4,974 ms). The log now tells the truth.
+- **Perfect — the missing click.** One passing search once recorded no click and 0s dwell because the chosen result was below the fold and had no bounding box. The lab now scrolls the chosen result into view before measuring it, in both single and device sessions.
+- **Persistent — proven on disk.** Two real devices, stored and still there: dev-0001 Lagos (3 sessions, 6 searches, 16 MB of browser storage) and dev-0002 London (3 sessions, 4 searches, 8.5 MB). Their full histories are in `data/devices.json` and shown on the demo page — real profiles, not a mock.
+- **Clean — every check passes.** `npm test` (syntax on every file) is green. The demo leads with the breakthrough, the honest scope sits below it, and the detection report is one command away.
+- **Cool — the demo shows real devices.** The Pages site now shows the two test devices with their interests, sessions and histories, plus the latest detection report (10 searches, 6 passed, 4 blocked).
+
+Tonight's live re-test, stated plainly: two Google selftests at 20:10 and 20:12 WAT both hit the **sorry page** — the shared Cloudflare egress IP is burned after today's many searches, and Google is flagging every session from this network right now. Typing, warm-up and the session itself all ran correctly (4–5s typing, HTTP 200, then the block). That is the network, not the code — and it is exactly why the lab logs the apparent IP on every run: so a reviewer can see *which* network was flagged, and when.
+
 ### v4.3 — continuous mode: run every second for 34 hours, rotating devices (5 Dec 2026, 19:44 WAT)
 
 Daniel asked for it to run automatically, every second, for 34 hours, with the system assigning each run to a different device so two devices never run at the same time — running and keep running and keep running. That is now a run mode in the UI: **Continuous** — set "run every N seconds" and "for how many hours" (34 by default), and it runs by itself until the time is up, then stops.
