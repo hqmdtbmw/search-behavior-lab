@@ -8,7 +8,8 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { JobScheduler } = require('./src/scheduler');
-const { runSearchSession, ENGINES } = require('./src/simulator');
+const { runSearchSession, runDeviceSession, ENGINES } = require('./src/simulator');
+const { createDevices, readDevices, getDevice, parseKeywords } = require('./src/devices');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -68,9 +69,39 @@ app.get('/api/health', (req, res) => res.json({ ok: true, engines: Object.keys(E
 
 app.get('/api/jobs', (req, res) => res.json(jobs.map((j) => ({ ...j, derived: derived(j) }))));
 
+// v4 — persistent devices. A device is a stored identity with its
+// own browser folder, interests and history. Create N, list them,
+// and run one device session on demand.
+app.get('/api/devices', (req, res) => {
+  res.json(readDevices().map((d) => ({ ...d, userDataDir: undefined, history: d.history.slice(0, 10) })));
+});
+
+app.post('/api/devices', (req, res) => {
+  const { count = 1, proxies = [], interests = null } = req.body || {};
+  const n = Math.max(1, Math.min(20, Number(count) || 1));
+  const made = createDevices(n, { proxies: Array.isArray(proxies) ? proxies.filter(Boolean) : [], interests });
+  res.status(201).json(made.map((d) => ({ ...d, userDataDir: undefined })));
+});
+
+app.post('/api/devices/:id/run-now', async (req, res) => {
+  const device = getDevice(req.params.id);
+  if (!device) return res.status(404).json({ error: 'device not found' });
+  const { engine = 'google', targetKeywords = [], targetRatio = 0.25, minDwellSec = 25, maxDwellSec = 90 } = req.body || {};
+  const result = await runDeviceSession({ device, engine, targetKeywords: parseKeywords(targetKeywords), targetRatio: Number(targetRatio) || 0.25, minDwellSec, maxDwellSec });
+  runs.unshift({ id: crypto.randomUUID(), jobId: null, deviceId: device.id, keyword: result.searches.map((s) => s.keyword).join(', '), ...result });
+  runs = runs.slice(0, 500);
+  writeJson(RUNS_FILE, runs);
+  res.json(result);
+});
+
 app.post('/api/jobs', (req, res) => {
-  const { keyword, engine = 'google', timesPerDay = 10, concurrency = 1, minDwellSec = 25, maxDwellSec = 90, proxies = [], clickResult = true } = req.body || {};
-  if (!keyword || typeof keyword !== 'string') return res.status(400).json({ error: 'keyword is required' });
+  const { keyword, keywords, engine = 'google', timesPerDay = 10, concurrency = 1, minDwellSec = 25, maxDwellSec = 90, proxies = [], clickResult = true, targetRatio = 0.25, useDevices = false } = req.body || {};
+  // v4: keywords may be a comma-separated list — "kw1, kw2, kw3" —
+  // the first is the target, the rest are also searched by devices
+  // so no device ever searches only one thing. Back-compat: a single
+  // `keyword` string still works.
+  const keywordList = parseKeywords(keywords || keyword);
+  if (!keywordList.length) return res.status(400).json({ error: 'keyword(s) required — one keyword, or several separated by commas' });
   if (!ENGINES[engine]) return res.status(400).json({ error: `unknown engine: ${engine}` });
   if (timesPerDay < 1 || timesPerDay > 500) return res.status(400).json({ error: 'timesPerDay must be 1–500' });
 
@@ -85,7 +116,10 @@ app.post('/api/jobs', (req, res) => {
     : null;
   const job = {
     id: crypto.randomUUID(),
-    keyword: keyword.trim(),
+    keyword: keywordList[0],
+    keywords: keywordList,
+    targetRatio: Math.max(0, Math.min(1, Number(targetRatio) || 0.25)),
+    useDevices: useDevices === true,
     engine, timesPerDay: Number(timesPerDay),
     concurrency: concurrencyClamped,
     minDwellSec: Number(minDwellSec) || 25,
