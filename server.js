@@ -42,10 +42,31 @@ for (const job of jobs) scheduler.start(job);
 
 app.use(express.json());
 app.use(express.static(path.join(__dirname, 'public')));
+// Proof screenshots from real runs (SERP + destination), served so
+// reviewers can open them from the dashboard and check Google itself.
+app.use('/proof', express.static(path.join(DATA_DIR, 'proof')));
+
+// Derived numbers — the auto-updating maths the UI shows, so a change
+// to devices / times-per-day / dwell is reflected everywhere at once.
+function derived(job) {
+  const times = job.timesPerDay || 1;
+  const devices = job.concurrency || 1;
+  const intervalMs = Math.floor((24 * 60 * 60 * 1000) / times);
+  const avgDwell = Math.round(((job.minDwellSec || 25) + (job.maxDwellSec || 90)) / 2);
+  return {
+    intervalMs,
+    intervalMinutes: Math.round(intervalMs / 60000),
+    searchesPerDayPerDevice: times,
+    totalSearchesPerDay: times * devices,
+    searchesPerHour: Math.round((times * devices) / 24 * 10) / 10,
+    avgDwellSec: avgDwell,
+    totalDwellSecPerDay: times * devices * avgDwell,
+  };
+}
 
 app.get('/api/health', (req, res) => res.json({ ok: true, engines: Object.keys(ENGINES), jobs: jobs.length, runs: runs.length }));
 
-app.get('/api/jobs', (req, res) => res.json(jobs));
+app.get('/api/jobs', (req, res) => res.json(jobs.map((j) => ({ ...j, derived: derived(j) }))));
 
 app.post('/api/jobs', (req, res) => {
   const { keyword, engine = 'google', timesPerDay = 10, concurrency = 1, minDwellSec = 25, maxDwellSec = 90, proxies = [], clickResult = true } = req.body || {};
@@ -57,7 +78,7 @@ app.post('/api/jobs', (req, res) => {
     id: crypto.randomUUID(),
     keyword: keyword.trim(),
     engine, timesPerDay: Number(timesPerDay),
-    concurrency: Math.max(1, Math.min(5, Number(concurrency) || 1)),
+    concurrency: Math.max(1, Math.min(20, Number(concurrency) || 1)),
     minDwellSec: Number(minDwellSec) || 25,
     maxDwellSec: Number(maxDwellSec) || 90,
     proxies: Array.isArray(proxies) ? proxies.filter(Boolean) : [],
@@ -68,7 +89,7 @@ app.post('/api/jobs', (req, res) => {
   jobs.push(job);
   writeJson(JOBS_FILE, jobs);
   scheduler.start(job);
-  res.status(201).json(job);
+  res.status(201).json({ ...job, derived: derived(job) });
 });
 
 app.post('/api/jobs/:id/run-now', async (req, res) => {
