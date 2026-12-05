@@ -27,13 +27,30 @@
 </style>
 </head>
 <body>
-<header><h1>Search Behaviour Lab</h1><p>Keyword + engine + schedule. Each run is a fresh browser context, human-like scroll / click / dwell, in the background. Research build — see README for detection notes.</p></header>
+<header><h1>Search Behaviour Lab</h1><p>Keyword + engine + schedule. v4: each device is a persistent profile with its own browser storage, interests and history — it searches different things, clicks, reads, and comes back. Research build — see README for detection notes.</p></header>
 <main>
   <div class="card">
     <h2>New scheduled search</h2>
     <form id="form">
-      <label>Keyword</label>
-      <input id="keyword" placeholder="e.g. best software developer in Nigeria" required>
+      <label>Keywords — separate with commas. The first is the target; the rest are also searched, so no device ever searches only one thing.</label>
+      <input id="keyword" placeholder="e.g. best software developer in Nigeria, best laptop for programming 2026, Premier League results today" required>
+      <div class="hint">Paste as many as you like. Each device picks a different keyword per search — ~1 in 4 searches is the target, the rest are its interests (football, music, food, tech, news…), so its profile builds up like a real person's.</div>
+      <label><input type="checkbox" id="useDevices" checked style="width:auto"> Use persistent device profiles (recommended) — each device keeps its own browser storage, cookies and history between sessions</label>
+      <div class="row">
+        <div><label>Target-keyword share</label>
+          <select id="targetRatio">
+            <option value="0.1">1 in 10 searches is the target</option>
+            <option value="0.25" selected>1 in 4 searches is the target</option>
+            <option value="0.5">1 in 2 searches is the target</option>
+          </select></div>
+        <div><label>Searches per device session</label>
+          <select id="searchesPerSession">
+            <option value="">Auto (2–4, device decides)</option>
+            <option value="2">2</option>
+            <option value="3">3</option>
+            <option value="4">4</option>
+          </select></div>
+      </div>
       <div class="row">
         <div><label>Search engine</label>
           <select id="engine">
@@ -65,11 +82,24 @@
     </form>
   </div>
 
+  <div class="card"><h2>Devices — persistent profiles</h2>
+    <p class="muted">Each device is a stored identity: one fingerprint, one proxy, its own browser folder (cookies, history), interests and a search history. A device that only ever searched one keyword would look like a bot; these search many things and come back day after day.</p>
+    <p><button onclick="createDevices()">Create 3 devices</button> <span class="muted" id="deviceCount"></span></p>
+    <div id="devices">Loading…</div></div>
   <div class="card"><h2>Scheduled jobs</h2><div id="jobs">Loading…</div></div>
   <div class="card"><h2>Recent runs</h2><div id="runs">Loading…</div></div>
 </main>
 <script>
+async function createDevices(){ const r=await fetch('/api/devices',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({count:3})}); if(!r.ok){ alert('Failed'); return; } load(); }
+async function runDevice(id){ await fetch('/api/devices/'+id+'/run-now',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({targetKeywords:document.getElementById('keyword').value})}); load(); }
 async function load(){
+  const devices = await (await fetch('/api/devices')).json();
+  document.getElementById('deviceCount').textContent = devices.length ? devices.length+' device(s) stored' : 'none yet';
+  document.getElementById('devices').innerHTML = devices.length ? devices.map(d=>`
+    <div class="job"><b>${d.id}</b> <span class="muted">· ${d.profileId} · ${d.locale} / ${d.timezoneId} · ${d.viewport.width}x${d.viewport.height} · interests: ${d.interests.join(', ')}</span><br>
+    <span class="muted">${d.totalSessions} session(s) · ${d.totalSearches} search(es) (${d.targetSearches} target) · last active: ${d.lastActiveAt ? new Date(d.lastActiveAt).toLocaleString() : 'never'}</span><br>
+    <span class="muted">Recent: ${d.history.length ? d.history.slice(0,5).map(h=>h.kind+': '+h.keyword).join(' · ') : 'no searches yet'}</span><br><br>
+    <button onclick="runDevice('${d.id}')">Run a session now</button></div>`).join('') : '<p class="muted">No devices yet. Create some above, or tick “Use persistent device profiles” when you create a job — devices are created automatically.</p>';
   const jobs = await (await fetch('/api/jobs')).json();
   document.getElementById('jobs').innerHTML = jobs.length ? jobs.map(j=>`
     <div class="job">
@@ -91,7 +121,7 @@ async function toggleJob(id){ await fetch('/api/jobs/'+id+'/toggle',{method:'POS
 async function delJob(id){ if(confirm('Delete this job?')){ await fetch('/api/jobs/'+id,{method:'DELETE'}); load(); } }
 document.getElementById('form').addEventListener('submit', async e=>{
   e.preventDefault();
-  const body={ keyword:keyword.value, engine:engine.value, timesPerDay:+timesPerDay.value, concurrency:+concurrency.value, minDwellSec:+minDwellSec.value, maxDwellSec:+maxDwellSec.value, proxies:proxies.value.split('\n').map(s=>s.trim()).filter(Boolean), clickResult:clickResult.checked };
+  const body={ keywords:keyword.value, engine:engine.value, timesPerDay:+timesPerDay.value, concurrency:+concurrency.value, minDwellSec:+minDwellSec.value, maxDwellSec:+maxDwellSec.value, proxies:proxies.value.split('\n').map(s=>s.trim()).filter(Boolean), clickResult:clickResult.checked, useDevices:useDevices.checked, targetRatio:+targetRatio.value };
   const r=await fetch('/api/jobs',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
   if(!r.ok){ alert((await r.json()).error||'Failed'); return; }
   e.target.reset(); clickResult.checked=true; timesPerDay.value=10; load();
