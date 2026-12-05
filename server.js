@@ -50,6 +50,25 @@ app.use('/proof', express.static(path.join(DATA_DIR, 'proof')));
 // Derived numbers — the auto-updating maths the UI shows, so a change
 // to devices / times-per-day / dwell is reflected everywhere at once.
 function derived(job) {
+  // v4.3 continuous mode: run every intervalSec for durationHours,
+  // one device at a time, round-robin. Total runs is the duration
+  // divided by the effective interval — which is at least a session
+  // length (~60s), because the next device cannot start until the
+  // last one finished. The UI shows that effective rate honestly.
+  if (job.mode === 'continuous') {
+    const intervalSec = Math.max(1, job.intervalSec || 60);
+    const durationHours = job.durationHours || 34;
+    const devices = job.concurrency || 1;
+    const effectiveIntervalSec = Math.max(intervalSec, 60); // a session takes ~60s
+    const totalRuns = Math.floor((durationHours * 3600) / effectiveIntervalSec);
+    return {
+      mode: 'continuous', intervalSec, durationHours, devices,
+      effectiveIntervalSec,
+      totalRuns,
+      runsPerHour: Math.floor(3600 / effectiveIntervalSec),
+      note: intervalSec < 60 ? `Starts every ${intervalSec}s, but each session takes ~60s, so the real rate is one session every ~${effectiveIntervalSec}s, rotating across ${devices} device(s) — one at a time, never overlapping.` : `One session every ${intervalSec}s, rotating across ${devices} device(s), for ${durationHours}h.`,
+    };
+  }
   const times = job.timesPerDay || 1;
   const devices = job.concurrency || 1;
   const intervalMs = Math.floor((24 * 60 * 60 * 1000) / times);
@@ -95,7 +114,7 @@ app.post('/api/devices/:id/run-now', async (req, res) => {
 });
 
 app.post('/api/jobs', (req, res) => {
-  const { keyword, keywords, engine = 'google', timesPerDay = 10, concurrency = 1, minDwellSec = 25, maxDwellSec = 90, proxies = [], clickResult = true, targetRatio = 0.25, useDevices = false } = req.body || {};
+  const { keyword, keywords, engine = 'google', timesPerDay = 10, concurrency = 1, minDwellSec = 25, maxDwellSec = 90, proxies = [], clickResult = true, targetRatio = 0.25, useDevices = false, mode = 'scheduled', intervalSec = 60, durationHours = 34 } = req.body || {};
   // v4: keywords may be a comma-separated list — "kw1, kw2, kw3" —
   // the first is the target, the rest are also searched by devices
   // so no device ever searches only one thing. Back-compat: a single
@@ -119,7 +138,10 @@ app.post('/api/jobs', (req, res) => {
     keyword: keywordList[0],
     keywords: keywordList,
     targetRatio: Math.max(0, Math.min(1, Number(targetRatio) || 0.25)),
-    useDevices: useDevices === true,
+    useDevices: useDevices === true || mode === 'continuous',
+    mode: mode === 'continuous' ? 'continuous' : 'scheduled',
+    intervalSec: Math.max(1, Number(intervalSec) || 60),
+    durationHours: Math.max(1, Math.min(168, Number(durationHours) || 34)),
     engine, timesPerDay: Number(timesPerDay),
     concurrency: concurrencyClamped,
     minDwellSec: Number(minDwellSec) || 25,
