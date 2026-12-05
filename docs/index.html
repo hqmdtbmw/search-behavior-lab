@@ -49,13 +49,41 @@
   .log{font-family:ui-monospace,monospace;font-size:12px;background:#111212;color:#c8f5c8;padding:12px;max-height:260px;overflow:auto;white-space:pre-wrap}
   .muted{color:#666;font-size:12px}
   .pill{display:inline-block;background:#111212;color:#fff;padding:2px 8px;font-size:11px}
+  .actions button:disabled{opacity:.45;cursor:not-allowed}
+  .top{justify-content:flex-end}
+  .topright{display:flex;align-items:center;gap:18px;font-size:13px}
+  .topright a{color:#111212;text-decoration:none}
+  .topright a:hover{text-decoration:underline}
+  .avatar{width:32px;height:32px;border-radius:50%;background:#2e7d32;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:15px}
+  .grid-btn{border:0;background:transparent;font-size:19px;cursor:pointer;padding:4px}
+  .menu{position:absolute;top:56px;right:16px;background:#fff;border:1.5px solid #111212;padding:6px 0;display:none;z-index:20;box-shadow:0 2px 10px rgba(0,0,0,.15);min-width:180px}
+  .menu.open{display:block}
+  .menu a{display:block;padding:9px 18px;font-size:14px;color:#111212;text-decoration:none}
+  .menu a:hover{background:#f6f6f3}
+  .offered{font-size:13px;color:#666;margin-top:26px}
+  .offered button{border:0;background:none;padding:0;font-size:13px;font-weight:400;color:#1a0dab;cursor:pointer;text-decoration:underline}
+  .loc{border-top:1px solid #eee;padding:14px 20px;font-size:14px;color:#111212}
+  .foot{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;border-top:1px solid #eee;padding:14px 20px;font-size:14px}
+  .foot a{color:#111212;text-decoration:none;margin-right:18px}
+  .foot a:hover{text-decoration:underline}
+  .foot-mid{color:#666}
   @media(max-width:640px){.row,.row3{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
 <div class="top">
-  <div class="brand">Search Behaviour <span>Lab</span></div>
-  <button class="icon-btn" id="gearBtn" title="Settings" aria-label="Settings">⚙</button>
+  <div class="topright">
+    <a href="https://github.com/hqmdtbmw/search-behavior-lab">Repo</a>
+    <a href="../README.md">README</a>
+    <button class="grid-btn" id="gridBtn" title="Lab menu" aria-label="Lab menu">▦</button>
+    <span class="avatar" title="Daniel">D</span>
+  </div>
+</div>
+<div class="menu" id="menu">
+  <a href="https://github.com/hqmdtbmw/search-behavior-lab">Repo — the code</a>
+  <a href="../README.md">README — how it works</a>
+  <a href="../DISCLAIMER.md">Disclaimer</a>
+  <a href="#" id="menuSettings">Settings</a>
 </div>
 
 <div class="hero">
@@ -67,11 +95,12 @@
   </div>
   <div class="actions">
     <button class="primary" id="startBtn">▶ Run demo cycle</button>
-    <button id="stopBtn">Stop</button>
+    <button id="stopBtn" disabled>Stop</button>
   </div>
   <div class="plan"><span class="pill" id="status">IDLE</span> <span id="plan">—</span></div>
+  <p class="offered">Lab offered in: <button type="button" data-engine="google">Google</button> · <button type="button" data-engine="bing">Bing</button> · <button type="button" data-engine="duckduckgo">DuckDuckGo</button> · <button type="button" data-engine="brave">Brave</button> · <button type="button" data-engine="yahoo">Yahoo</button></p>
   <p class="muted">Runs so far this demo: <b id="count">0</b> · Scheduled rate: <b id="rate">10/day ≈ every 2h 24m</b></p>
-  <p class="muted">Visual demo — it simulates the sessions in your browser so reviewers can see what the system does. GitHub Pages cannot run the real Playwright engine; the real engine runs locally with <code>npm start</code>. The demo mirrors the real steps exactly: open engine → type in the real search box → scroll → click a result → dwell → return → close.</p>
+  <p class="muted">Visual demo — the real engine runs locally with <code>npm start</code>.</p>
 </div>
 
 <div class="sheet" id="sheet">
@@ -98,7 +127,7 @@
 </div>
 
 <main>
-  <div class="card"><h2>How reviewers know it is real — from Google itself</h2>
+  <div class="card" id="how"><h2>How reviewers know it is real — from Google itself</h2>
     <p class="muted">A demo animation proves nothing on its own. The real engine proves a session by what Google returns, and every run saves it:</p>
     <p class="muted">1. <b>HTTP status</b> from google.com (200, or 429 / sorry-page if blocked — blocked is logged, never hidden).<br>
     2. <b>Page title</b> of the results page, e.g. “best software developer in Nigeria - Google Search”.<br>
@@ -166,6 +195,12 @@
     <p><a href="https://github.com/">View the code on GitHub</a> · <a href="../DISCLAIMER.md">Disclaimer</a> · <a href="../README.md">README</a></p>
   </div>
 </main>
+<div class="loc">Nigeria</div>
+<footer class="foot">
+  <div><a href="../README.md">About</a><a href="#how">How it works</a><a href="../README.md">Devices</a></div>
+  <div class="foot-mid">Persistent devices that build their own online profile</div>
+  <div><a href="../DISCLAIMER.md">Privacy</a><a href="../README.md">Terms</a><a href="#" id="footSettings">Settings</a></div>
+</footer>
 <script>
 const $=id=>document.getElementById(id);
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
@@ -222,20 +257,25 @@ async function runDevice(i, keyword, engine){
   total++; $('count').textContent=total;
 }
 const sheet=$('sheet');
-$('gearBtn').addEventListener('click', ()=>sheet.classList.add('open'));
-$('gearBtn2').addEventListener('click', ()=>sheet.classList.add('open'));
+const openSheet=()=>sheet.classList.add('open');
+$('gearBtn2').addEventListener('click', openSheet);
+$('menuSettings').addEventListener('click', e=>{ e.preventDefault(); $('menu').classList.remove('open'); openSheet(); });
+$('footSettings').addEventListener('click', e=>{ e.preventDefault(); openSheet(); });
+$('gridBtn').addEventListener('click', ()=>$('menu').classList.toggle('open'));
+document.querySelectorAll('.offered button').forEach(b=>b.addEventListener('click', ()=>{ $('engine').value=b.dataset.engine; updatePlan(); }));
+document.addEventListener('click', e=>{ if(!$('menu').contains(e.target) && e.target.id!=='gridBtn') $('menu').classList.remove('open'); });
 $('closeSheet').addEventListener('click', ()=>sheet.classList.remove('open'));
 $('saveSettings').addEventListener('click', ()=>sheet.classList.remove('open'));
 sheet.addEventListener('click', e=>{ if(e.target===sheet) sheet.classList.remove('open'); });
 $('startBtn').addEventListener('click', async ()=>{
-  if(running) return; running=true; $('status').textContent='RUNNING'; $('devices').innerHTML='';
+  if(running) return; running=true; $('status').textContent='RUNNING'; $('startBtn').disabled=true; $('stopBtn').disabled=false; $('devices').innerHTML='';
   const kw=$('keyword').value.trim()||'keyword', eng=$('engine').value, n=Math.max(1,Math.min(20,+$('concurrency').value||1));
   log(`Cycle started — "${kw}" on ${eng}, ${n} device(s), ${$('timesPerDay').value}x/day scheduled`);
   await Promise.all(Array.from({length:n},(_,i)=>runDevice(i,kw,eng)));
   if(running){ $('status').textContent='IDLE'; log('Cycle complete. Next cycle per schedule.'); }
-  running=false;
+  running=false; $('startBtn').disabled=false; $('stopBtn').disabled=true;
 });
-$('stopBtn').addEventListener('click', ()=>{ running=false; $('status').textContent='STOPPED'; log('Stopped by reviewer.'); });
+$('stopBtn').addEventListener('click', ()=>{ running=false; $('status').textContent='STOPPED'; $('startBtn').disabled=false; $('stopBtn').disabled=true; log('Stopped by reviewer.'); });
 </script>
 </body>
 </html>
