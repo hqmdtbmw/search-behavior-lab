@@ -229,7 +229,6 @@ async function runSearchSession(opts) {
     // pauses, occasional mistype+backspace — see human.js), press
     // Enter. Only if the box cannot be found do we fall back to a
     // direct search URL, and that fallback is logged as such.
-    const t0 = Date.now();
     let resp = await page.goto(ENGINES[engine].home, { waitUntil: 'domcontentloaded', timeout: 30000 });
     log.http_status = resp ? resp.status() : null;
     log.steps.push(`opened ${ENGINES[engine].home} (HTTP ${log.http_status})`);
@@ -240,6 +239,10 @@ async function runSearchSession(opts) {
       // a real hand arrives at the box, it does not teleport there.
       const box = await input.boundingBox().catch(() => null);
       if (box) await bezierMove(page, rand(100, 400), rand(100, 300), box.x + box.width / 2, box.y + box.height / 2);
+      // v4.4 fix: the timer used to start BEFORE the page load, so the
+      // log claimed typing took ~12s when most of that was navigation
+      // + the pre-type pause. Time the typing itself, from here.
+      const t0 = Date.now();
       await humanType(page, ENGINES[engine].input, keyword);
       log.typed = true;
       log.steps.push(`typed "${keyword}" into the search box (${Date.now() - t0}ms, human typing)`);
@@ -283,6 +286,10 @@ async function runSearchSession(opts) {
     let clickedUrl = null, dwellSec = 0;
     if (clickResult) {
       const link = page.locator(ENGINES[engine].resultLink).nth(rand(0, Math.max(0, Math.min(4, log.result_count - 1))));
+      // v4.4 fix: a result below the fold has no bounding box until it
+      // is scrolled into view — that is why one passing search once
+      // recorded no click and 0s dwell. Bring it into view first.
+      await link.scrollIntoViewIfNeeded().catch(() => {});
       const box = await link.boundingBox().catch(() => null);
       if (box) {
         clickedUrl = await link.getAttribute('href').catch(() => null);
@@ -463,6 +470,8 @@ async function runOneSearchInSession(page, { keyword, kind, engine, minDwellSec,
     sub.proof_serp = `/proof/${path.basename(serpShot)}`;
     await humanScroll(page);
     const link = page.locator(ENGINES[engine].resultLink).nth(rand(0, Math.max(0, Math.min(4, sub.result_count - 1))));
+    // v4.4 fix: scroll the chosen result into view first (see above).
+    await link.scrollIntoViewIfNeeded().catch(() => {});
     const box = await link.boundingBox().catch(() => null);
     if (box) {
       sub.clickedUrl = await link.getAttribute('href').catch(() => null);
