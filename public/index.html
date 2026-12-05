@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Search Behaviour Lab</title>
+<style>
+  *{box-sizing:border-box} body{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;margin:0;background:#f6f6f3;color:#111212}
+  header{padding:20px 24px;background:#111212;color:#fff} header h1{margin:0;font-size:20px} header p{margin:6px 0 0;color:#bbb;font-size:13px}
+  main{max-width:960px;margin:0 auto;padding:20px 16px 60px}
+  .card{background:#fff;border:1.5px solid #111212;padding:18px;margin-bottom:16px}
+  h2{margin:0 0 12px;font-size:16px}
+  label{display:block;font-size:13px;font-weight:600;margin:12px 0 4px}
+  input,select,textarea{width:100%;padding:10px;border:1.5px solid #111212;font-size:14px;background:#fff}
+  .row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  .row3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px}
+  button{background:#F5C518;border:1.5px solid #111212;padding:11px 16px;font-weight:700;cursor:pointer;font-size:14px}
+  button.ghost{background:#fff}
+  .job{border:1.5px solid #111212;padding:12px;margin-bottom:10px;background:#fff}
+  .job b{font-size:15px} .muted{color:#666;font-size:12px}
+  .pill{display:inline-block;background:#111212;color:#fff;padding:2px 8px;font-size:11px;margin-right:6px}
+  .pill.off{background:#999}
+  .run{font-size:13px;border-top:1px solid #eee;padding:8px 0}
+  .ok{color:#0a7a2f;font-weight:700} .err{color:#b00;font-weight:700}
+  .hint{font-size:12px;color:#666;margin-top:6px}
+  @media(max-width:640px){.row,.row3{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header><h1>Search Behaviour Lab</h1><p>Keyword + engine + schedule. Each run is a fresh browser context, human-like scroll / click / dwell, in the background. Research build — see README for detection notes.</p></header>
+<main>
+  <div class="card">
+    <h2>New scheduled search</h2>
+    <form id="form">
+      <label>Keyword</label>
+      <input id="keyword" placeholder="e.g. best software developer in Nigeria" required>
+      <div class="row">
+        <div><label>Search engine</label>
+          <select id="engine">
+            <option value="google">Google</option>
+            <option value="bing">Bing</option>
+            <option value="duckduckgo">DuckDuckGo</option>
+            <option value="brave">Brave Search</option>
+            <option value="yahoo">Yahoo</option>
+          </select></div>
+        <div><label>Times per day</label>
+          <input id="timesPerDay" type="number" min="1" max="500" value="10">
+          <div class="hint">100 = every ~14 min, with ±20% jitter. Max 500.</div></div>
+      </div>
+      <div class="row3">
+        <div><label>Parallel instances</label><input id="concurrency" type="number" min="1" max="5" value="1"></div>
+        <div><label>Min dwell (sec)</label><input id="minDwellSec" type="number" min="5" value="25"></div>
+        <div><label>Max dwell (sec)</label><input id="maxDwellSec" type="number" min="10" value="90"></div>
+      </div>
+      <label>Proxies — one per line, optional (each instance uses a different one = different apparent location)</label>
+      <textarea id="proxies" rows="3" placeholder="http://user:pass@proxy-host:8080"></textarea>
+      <div class="hint">Leave empty to run from this machine. Proxies are supplied by you — the lab does not provide them.</div>
+      <label><input type="checkbox" id="clickResult" checked style="width:auto"> Click a result and dwell on the page, then return</label>
+      <p><button type="submit">Create &amp; start schedule</button></p>
+    </form>
+  </div>
+
+  <div class="card"><h2>Scheduled jobs</h2><div id="jobs">Loading…</div></div>
+  <div class="card"><h2>Recent runs</h2><div id="runs">Loading…</div></div>
+</main>
+<script>
+async function load(){
+  const jobs = await (await fetch('/api/jobs')).json();
+  document.getElementById('jobs').innerHTML = jobs.length ? jobs.map(j=>`
+    <div class="job">
+      <span class="pill ${j.enabled?'':'off'}">${j.enabled?'RUNNING':'PAUSED'}</span>
+      <b>${j.keyword}</b> <span class="muted">· ${j.engine} · ${j.timesPerDay}x/day · ${j.concurrency} instance(s) · dwell ${j.minDwellSec}–${j.maxDwellSec}s</span><br>
+      <span class="muted">Next run: ${j.nextRunAt ? new Date(j.nextRunAt).toLocaleString() : '—'} · ${j.proxies.length} proxie(s)</span><br><br>
+      <button onclick="runNow('${j.id}')">Run now</button>
+      <button class="ghost" onclick="toggleJob('${j.id}')">${j.enabled?'Pause':'Resume'}</button>
+      <button class="ghost" onclick="delJob('${j.id}')">Delete</button>
+    </div>`).join('') : '<p class="muted">No jobs yet.</p>';
+  const runs = await (await fetch('/api/runs')).json();
+  document.getElementById('runs').innerHTML = runs.length ? runs.slice(0,30).map(r=>`
+    <div class="run"><span class="${r.status==='ok'?'ok':'err'}">${r.status.toUpperCase()}</span> · <b>${r.keyword}</b> (${r.engine}) · ${new Date(r.startedAt).toLocaleString()}<br>
+    <span class="muted">${r.clickedUrl ? 'Clicked: '+r.clickedUrl+' · dwell '+r.dwellSec+'s · ' : ''}UA: ${r.fingerprint?.userAgent?.slice(0,60)}… · ${r.fingerprint?.viewport?.width}x${r.fingerprint?.viewport?.height} · ${r.fingerprint?.locale} / ${r.fingerprint?.timezoneId}${r.fingerprint?.proxy ? ' · proxy: '+r.fingerprint.proxy : ''}${r.error ? ' · '+r.error : ''}</span></div>`).join('') : '<p class="muted">No runs yet.</p>';
+}
+async function runNow(id){ await fetch('/api/jobs/'+id+'/run-now',{method:'POST'}); load(); }
+async function toggleJob(id){ await fetch('/api/jobs/'+id+'/toggle',{method:'POST'}); load(); }
+async function delJob(id){ if(confirm('Delete this job?')){ await fetch('/api/jobs/'+id,{method:'DELETE'}); load(); } }
+document.getElementById('form').addEventListener('submit', async e=>{
+  e.preventDefault();
+  const body={ keyword:keyword.value, engine:engine.value, timesPerDay:+timesPerDay.value, concurrency:+concurrency.value, minDwellSec:+minDwellSec.value, maxDwellSec:+maxDwellSec.value, proxies:proxies.value.split('\n').map(s=>s.trim()).filter(Boolean), clickResult:clickResult.checked };
+  const r=await fetch('/api/jobs',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+  if(!r.ok){ alert((await r.json()).error||'Failed'); return; }
+  e.target.reset(); clickResult.checked=true; timesPerDay.value=10; load();
+});
+load(); setInterval(load, 15000);
+</script>
+</body>
+</html>
